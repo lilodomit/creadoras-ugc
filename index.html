@@ -65,6 +65,28 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 dialog form{display:flex;flex-direction:column;gap:12px}
 dialog h2{margin:0;font-size:20px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chip.prof{background:#ece8ff;color:#4b2bb3}
+body.m .chip.prof{background:#241c45;color:#b9a8ff}
+.chip.no{background:var(--nobg);color:var(--no)}
+.motivos{display:flex;flex-wrap:wrap;gap:8px}
+.motivos button{min-height:40px;font-size:14px}
+.motivos button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.seglist{display:flex;flex-direction:column;gap:18px}
+.seggroup{background:var(--card);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.seghead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.seghead b{font-size:17px}
+.item{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.item .who{display:flex;flex-direction:column;gap:3px;min-width:180px;flex:1}
+.item .acts{display:flex;gap:8px;flex-wrap:wrap}
+.item .acts button,.item .acts a{min-height:38px;font-size:13px}
+.ctable{width:100%;border-collapse:collapse;font-size:14px;background:var(--card);border-radius:16px;overflow:hidden}
+.ctable th,.ctable td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.ctable th:first-child,.ctable td:first-child{text-align:left}
+.ctable th{font-size:12px;color:var(--muted);font-weight:600}
+.ctable tr:last-child td{border-bottom:0;font-weight:700}
+.tscroll{overflow-x:auto;border-radius:16px}
+.morenav{display:flex;flex-direction:column;gap:10px}
+.morenav button{justify-content:space-between;min-height:56px;font-size:16px;background:var(--card)}
 
 /* ---------- celular ---------- */
 .mwrap{min-height:100%;padding:calc(12px + env(safe-area-inset-top)) 16px calc(200px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
@@ -143,6 +165,15 @@ dialog h2{margin:0;font-size:20px}
   </form>
 </dialog>
 
+<dialog id="nodlg">
+  <form id="noform">
+    <h2 id="no-title">¿Por qué no?</h2>
+    <div class="motivos" id="no-motivos"></div>
+    <label>Comentario (opcional)<textarea id="no-note" placeholder="Por ejemplo: habla muy rápido, se ve menor de 25"></textarea></label>
+    <div class="row2"><button type="button" id="no-cancel">Cancelar</button><button class="solid" type="submit" id="no-ok">Descartar</button></div>
+  </form>
+</dialog>
+
 <script>
 (function(){
 "use strict";
@@ -150,10 +181,11 @@ var API="https://api.notion.com/v1",NV="2025-09-03",KEY="creadoras-twins-llave";
 var DS_CREADORAS="4227b5e8-96d9-8142-827a-000b79d06073";
 var DS_PERFILES="4227b5e8-96d9-8163-b1c9-000b2602cfd2";
 var ENC="eyJuIjo2MDAwMDAsInMiOiJSRGZFRjgrMzJsMkdoeVkxOHNIUmt3PT0iLCJpdiI6Im81V2grbmFzMlN1STVuQUwiLCJjIjoiaWpUK0daYWdhejc5QU1ERWN4bjZYRUxIZzNKeXE4K093aHVNdi90WmJYaXpKdjk1Q0orVUp5ZUphd3hVeW9iZVA4MTkvQW5PUjQ2SjR2WkVrMWJEc25aTiJ9"; // llave de Notion cifrada con la contraseña del equipo; la escribe tools/cifrar-llave.sh
-var FORM_URL="https://n8n-n8n.0vynwh.easypanel.host/form/creadoras-twins";
+var FORM_URL="https://twinsandicons.mx/pages/creadoras";
 var DEMO=false; // true solo en la vista previa: entra directo a datos de ejemplo
 
 var token="",live=false,ready=false,rows=[],profiles={};
+var MOTIVOS=["No es de México","Edad fuera de rango","No convence a cámara","Marca o agencia","Vende cursos","Cuenta privada","Otro"];
 var view="decide",sub="new",idx=0,sendIdx=0,oneIdx=0,undo=[],tally={yes:0,maybe:0,no:0},noteOpen=false,banner=null;
 var mq=window.matchMedia("(min-width: 900px)");
 function D(){return mq.matches}
@@ -186,7 +218,7 @@ function toRest(props){var o={};Object.keys(props).forEach(function(k){var v=pro
   if(k==="Nombre")o[k]={title:[{text:{content:String(v)}}]};
   else if(k==="Usuario IG"||k==="Tema del reel"||k==="Comentarios")o[k]={rich_text:v?[{text:{content:String(v)}}]:[]};
   else if(k==="Etapa"||k==="Origen"||k==="Carril")o[k]={select:{name:v}};
-  else if(k==="Revisión")o[k]={select:v?{name:v}:null};
+  else if(k==="Revisión"||k==="Motivo de rechazo")o[k]={select:v?{name:v}:null};
   else if(k==="Seguimientos")o[k]={number:Number(v)};
   else if(k==="Reel de muestra")o[k]={url:v||null};
   else if(k==="date:Fecha DM:start")o["Fecha DM"]={date:{start:v}};
@@ -200,7 +232,9 @@ function norm(pg){
     followers:r["Seguidores"]&&r["Seguidores"].number,dm:(r["Fecha DM"]&&r["Fecha DM"].date&&r["Fecha DM"].date.start)||"",follows:Number((r["Seguimientos"]&&r["Seguimientos"].number)||0),
     age:r["Edad"]&&r["Edad"].number,city:txt(r["Ciudad y zona"]),partner:!!(r["Pareja"]&&r["Pareja"].checkbox),kids:!!(r["Hijos"]&&r["Hijos"].checkbox),
     colab:sel(r["Abierta a colab"]),invoice:sel(r["Emite factura"]),samples:samples.filter(function(u,i,a){return a.indexOf(u)===i}),
-    brands:txt(r["Marcas con las que ha trabajado"]),bio:txt(r["Bio"]),portfolio:firstUrl(r["Portafolio"]&&r["Portafolio"].url),notes:txt(r["Comentarios"]),review:sel(r["Revisión"]),wa:String((r["WhatsApp"]&&r["WhatsApp"].phone_number)||"").replace(/[^\d]/g,"")}
+    brands:txt(r["Marcas con las que ha trabajado"]),bio:txt(r["Bio"]),portfolio:firstUrl(r["Portafolio"]&&r["Portafolio"].url),notes:txt(r["Comentarios"]),review:sel(r["Revisión"]),wa:String((r["WhatsApp"]&&r["WhatsApp"].phone_number)||"").replace(/[^\d]/g,""),
+    gender:sel(r["Género"]),nse:sel(r["NSE estimado"]),cp:txt(r["Código postal"]),motive:sel(r["Motivo de rechazo"]),tk:txt(r["Usuario TikTok"]).trim().replace(/^@/,""),
+    platform:sel(r["Plataforma de origen"]),offer:(r["Oferta enviada"]&&r["Oferta enviada"].date&&r["Oferta enviada"].date.start)||"",edited:pg.last_edited_time||""}
 }
 function sample(){
   var dm="Hola {nombre}, ¿cómo estás? Soy Dani, de Twins & Icons.\n\nVi tus videos y me encantó tu contenido 🌟 ¿Te interesaría trabajar con nosotros? 🤍";
@@ -217,8 +251,15 @@ function sample(){
     f("g","Valeria Ortega","vale.ortega",4100,"p3","Mérida · cocina, casa y aromas",{}),
     f("h","Sofía Medina","sofimedina.ugc",15000,"p2","León, Gto · UGC de belleza\nHe trabajado con marcas de skincare",{}),
     f("i","Lucía Herrera","lu.herrera",7300,"p1","CDMX · lifestyle",{review:"Aprobada"}),
-    f("j","Camila Reyes","cami.reyes",11800,"p2","Toluca · moda y fragancias",{review:"Aprobada"}),
-    {id:"k",name:"Itzel Ríos",ig:"itzel.rios",stage:"Aplicó",origin:"Convocatoria",profile:"p1",age:29,city:"CDMX, Narvarte",partner:true,kids:false,colab:"Sí",invoice:"Sí",brands:"Skincare local",samples:["https://www.instagram.com/"],follows:0,wa:"5215500000000"},
+    f("j","Camila Reyes","cami.reyes",11800,"p2","Toluca · moda y fragancias",{review:"Por mandar"}),
+    f("m","Diego Salas","diegosalas.ugc",9800,"p4","CDMX · grooming y outfits\nCreador UGC",{review:"Aprobada",gender:"Hombre"}),
+    f("n","Rafa Molina","",5200,"p4","Monterrey · reseñas de perfumes",{tk:"rafamolina",platform:"TikTok",gender:"Hombre",reel:"https://www.tiktok.com/@rafamolina/video/7300000000000000000"}),
+    f("o","Karla Núñez","karlanunez",2100,"p1","Bogotá 🇨🇴 · UGC",{stage:"Descartada",motive:"No es de México",notes:"Vive en Colombia."}),
+    f("q","Mónica Ruiz","moni.ruiz",3300,"p2","Puebla · cocina",{stage:"Descartada",motive:"No convence a cámara",notes:"Audio muy bajo en sus reels."}),
+    {id:"k",name:"Itzel Ríos",ig:"itzel.rios",stage:"Aplicó",origin:"Convocatoria",profile:"p1",age:29,city:"Narvarte, Benito Juárez, Ciudad de México, CP 03020",cp:"03020",nse:"C+",gender:"Mujer",partner:true,kids:false,colab:"Sí",invoice:"Sí",brands:"Skincare local",samples:["https://www.instagram.com/"],follows:0,wa:"5215500000000",review:"Aprobada"},
+    {id:"k2",name:"Andrés Vega",ig:"andresvega",stage:"Aplicó",origin:"Convocatoria",profile:"p4",age:31,city:"Zapopan, Jalisco, CP 45010",cp:"45010",nse:"A/B",gender:"Hombre",partner:true,kids:true,colab:"Depende",invoice:"No",samples:[],follows:0,wa:"5213300000000"},
+    {id:"k3",name:"Sara León",ig:"saraleon",stage:"Aprobada con formulario",origin:"Convocatoria",profile:"p2",gender:"Mujer",follows:0,samples:[]},
+    {id:"k4",name:"Paty Gómez",ig:"patygomez",stage:"Trato cerrado",origin:"Búsqueda",profile:"p1",gender:"Mujer",follows:0,samples:[]},
     {id:"l",name:"Brenda Cano",ig:"brendacano",stage:"Aprobada (DM enviado)",origin:"Búsqueda",profile:"p1",dm:"2020-01-01",follows:0,samples:[]}];
 }
 function load(){
@@ -232,10 +273,12 @@ function load(){
 }
 
 /* ---------- listas ---------- */
-function found(k){return rows.filter(function(r){if(r.stage!=="Encontrada")return false;var v=r.review||"";return k==="maybe"?v==="Tal vez":k==="liked"?v==="Aprobada":!v})}
+function found(k){return rows.filter(function(r){if(r.stage!=="Encontrada")return false;var v=r.review||"";return k==="maybe"?v==="Tal vez":k==="liked"?v==="Aprobada":k==="send"?v==="Por mandar":!v})}
 function decideList(){return found(sub)}
-function sendList(){return found("liked")}
-function appliedList(){return rows.filter(function(r){return r.stage==="Aplicó"})}
+function sendList(){return found("send")}
+function waitList(){return found("liked")}
+function appliedList(){return rows.filter(function(r){return r.stage==="Aplicó"}).sort(function(a,b){return (b.review==="Aprobada")-(a.review==="Aprobada")})}
+function rejectedList(){return rows.filter(function(r){return r.stage==="Descartada"}).sort(function(a,b){return String(b.edited||"").localeCompare(String(a.edited||""))})}
 function followList(){return rows.filter(function(r){if(r.stage!=="Aprobada (DM enviado)")return false;var d=daysSince(r.dm);return (r.follows===0&&d>=4)||(r.follows===1&&d>=8)||(r.follows>=2&&d>=12)})}
 function prof(r){return profiles[r.profile]||null}
 function fill(text,r){var first=(r.name||"").trim().split(/\s+/)[0]||"";var t=text||"";
@@ -245,7 +288,8 @@ function fill(text,r){var first=(r.name||"").trim().split(/\s+/)[0]||"";var t=te
   return t.replace(/Hola ,/,"Hola,").trim()}
 function dmText(r){var p=prof(r);return p?fill(p.dm,r):""}
 function fuText(r){var p=prof(r);if(!p||!p.fu)return"";var seg=p.fu.split(/\n===\n/);if(r.follows>=seg.length)return"";return fill(seg[r.follows],r)}
-function chatUrl(r,text){return "https://ig.me/m/"+encodeURIComponent(r.ig)+(text?"?text="+encodeURIComponent(text):"")}
+function chatUrl(r,text){if(!r.ig&&r.tk)return "https://www.tiktok.com/@"+encodeURIComponent(r.tk);return "https://ig.me/m/"+encodeURIComponent(r.ig)+(text?"?text="+encodeURIComponent(text):"")}
+function handle(r){return r.ig?"@"+r.ig:r.tk?"@"+r.tk+" (TikTok)":""}
 function fmtK(n){if(!n)return"";n=Number(n);return n>=1000?(Math.round(n/100)/10).toLocaleString("es-MX")+" mil":String(n)}
 function city(r){return r.city||""}
 
@@ -260,25 +304,40 @@ function patch(r,props,local,okMsg){
 function decide(kind){
   var list=decideList(),r=list[idx];if(!r)return;
   if(kind==="maybe"&&r.review==="Tal vez"){idx=Math.min(idx+1,list.length-1);render();return}
-  var before={stage:r.stage,review:r.review||""};
-  var p=kind==="yes"?[{"Revisión":"Aprobada"},{review:"Aprobada"}]:kind==="maybe"?[{"Revisión":"Tal vez"},{review:"Tal vez"}]:[{"Etapa":"Descartada"},{stage:"Descartada"}];
+  if(kind==="no"&&!arguments[1]){askNo(r,function(m,note){decide("no",{m:m,note:note})});return}
+  var why=arguments[1]||{};
+  var before={stage:r.stage,review:r.review||"",motive:r.motive||"",notes:r.notes||""};
+  var p=kind==="yes"?[{"Revisión":"Aprobada"},{review:"Aprobada"}]:kind==="maybe"?[{"Revisión":"Tal vez"},{review:"Tal vez"}]:[noProps(r,why),{stage:"Descartada",motive:why.m,notes:joinNote(r,why.note)}];
   undo.push({r:r,before:before,kind:kind});tally[kind]++;
-  var label=kind==="yes"?"Aprobada, pasa a Mandar":kind==="maybe"?"Guardada en Tal vez":"Descartada";
+  var label=kind==="yes"?"Aprobada, queda en Aprobadas":kind==="maybe"?"Guardada en Tal vez":"Descartada: "+why.m;
   patch(r,p[0],p[1],false).then(function(ok){if(ok)toast(label,{label:"Deshacer",fn:doUndo})});
 }
 function doUndo(){var u=undo.pop();if(!u){toast("Nada que deshacer");return}tally[u.kind]--;
-  patch(u.r,{"Etapa":u.before.stage,"Revisión":u.before.review},{stage:u.before.stage,review:u.before.review},false).then(function(){var i=decideList().indexOf(u.r);if(i>=0)idx=i;view="decide";render();toast("Se deshizo")})}
+  patch(u.r,{"Etapa":u.before.stage,"Revisión":u.before.review,"Motivo de rechazo":u.before.motive,"Comentarios":u.before.notes},{stage:u.before.stage,review:u.before.review,motive:u.before.motive,notes:u.before.notes},false).then(function(){var i=decideList().indexOf(u.r);if(i>=0)idx=i;view="decide";render();toast("Se deshizo")})}
 function setProfile(r,id){if(!id||id===r.profile)return;patch(r,{"Perfil":[id]},{profile:id},"Perfil guardado")}
 function saveNote(r,v){v=v.trim();if(v===(r.notes||""))return;patch(r,{"Comentarios":v},{notes:v},"Nota guardada")}
 function copy(text){try{return navigator.clipboard.writeText(text).then(function(){return true},function(){return false})}catch(e){return Promise.resolve(false)}}
+function joinNote(r,note){note=(note||"").trim();if(!note)return r.notes||"";return r.notes?r.notes+"\n"+note:note}
+function noProps(r,why){return {"Etapa":"Descartada","Motivo de rechazo":why.m||"Otro","Comentarios":joinNote(r,why.note)}}
+var noCb=null,noSel="";
+function askNo(r,cb){noCb=cb;noSel="";$("no-title").textContent="¿Por qué no "+(r.name||handle(r))+"?";$("no-note").value="";
+  var box=$("no-motivos");box.textContent="";MOTIVOS.forEach(function(m,i){box.appendChild(h("button",{type:"button","aria-pressed":"false",onclick:function(){noSel=m;Array.prototype.forEach.call(box.children,function(b){b.setAttribute("aria-pressed",String(b.textContent.slice(-m.length)===m&&b.dataset.m===m))});$("no-ok").disabled=false},"data-m":m},[h("span",{class:"kbd",text:String(i+1)}),m]))});
+  $("no-ok").disabled=true;$("nodlg").showModal()}
+function rejectRow(r){askNo(r,function(m,note){patch(r,noProps(r,{m:m,note:note}),{stage:"Descartada",motive:m,notes:joinNote(r,note)},"Descartada: "+m)})}
 function markSent(r){patch(r,{"Etapa":"Aprobada (DM enviado)","Revisión":"","date:Fecha DM:start":today(),"Seguimientos":0},{stage:"Aprobada (DM enviado)",review:"",dm:today(),follows:0},"Listo: se guardó la fecha del mensaje")}
 
 /* ---------- piezas compartidas ---------- */
-function reel(r){var code=reelCode(r.reel||(r.samples||[])[0]);
+function tkId(u){var m=String(u||"").match(/tiktok\.com\/.*\/video\/(\d+)/);return m?m[1]:""}
+function reel(r){var tid=tkId(r.reel);if(tid)return h("div",{class:"reelbox"},[h("iframe",{src:"https://www.tiktok.com/embed/v2/"+tid,title:"TikTok de "+(r.name||r.tk),loading:"lazy",allowfullscreen:true,scrolling:"no"})]);
+  var code=reelCode(r.reel||(r.samples||[])[0]);
   if(code)return h("div",{class:"reelbox"},[h("iframe",{src:"https://www.instagram.com/reel/"+code+"/embed/",title:"Reel de "+(r.name||r.ig),loading:"lazy",allowfullscreen:true,scrolling:"no"})]);
-  return h("div",{class:"reelbox"},[h("div",{class:"noreel"},["Sin reel guardado",r.ig?h("a",{class:"btn",href:"https://www.instagram.com/"+encodeURIComponent(r.ig)+"/reels/",target:"_blank",rel:"noopener",text:"Ver sus reels"}):null])])}
-function chipsFor(r,withProfile){var c=[];var p=prof(r);
-  if(withProfile)c.push(h("span",{class:"chip"+(p?" ok":" warn"),text:p?p.name:"Elegir perfil"}));
+  return h("div",{class:"reelbox"},[h("div",{class:"noreel"},["Sin reel guardado",r.ig?h("a",{class:"btn",href:"https://www.instagram.com/"+encodeURIComponent(r.ig)+"/reels/",target:"_blank",rel:"noopener",text:"Ver sus reels"}):r.tk?h("a",{class:"btn",href:"https://www.tiktok.com/@"+encodeURIComponent(r.tk),target:"_blank",rel:"noopener",text:"Ver su TikTok"}):null])])}
+function profChip(r){var p=prof(r);return h("span",{class:"chip"+(p?" prof":" warn"),text:p?p.name:"Sin perfil"})}
+function chipsFor(r,withProfile){var c=[];
+  if(withProfile)c.push(profChip(r));
+  if(r.nse)c.push(h("span",{class:"chip",text:"NSE "+r.nse}));
+  if(r.platform==="TikTok"||(!r.ig&&r.tk))c.push(h("span",{class:"chip",text:"TikTok"}));
+  if(r.motive)c.push(h("span",{class:"chip no",text:r.motive}));
   if(r.followers)c.push(h("span",{class:"chip",text:fmtK(r.followers)+" seguidores"}));
   if(r.origin)c.push(h("span",{class:"chip",text:r.origin}));
   if(r.review==="Tal vez")c.push(h("span",{class:"chip warn",text:"Tal vez"}));
@@ -286,6 +345,7 @@ function chipsFor(r,withProfile){var c=[];var p=prof(r);
 function linksFor(r){var l=[];
   if(r.portfolio)l.push(h("a",{href:r.portfolio,target:"_blank",rel:"noopener",text:(/tiktok\.com|youtube\.com|youtu\.be|temu\.to|wa\.me|amazon\./i.test(r.portfolio)?"Liga de su bio":"Portafolio")+" ↗"}));
   if(r.ig)l.push(h("a",{href:"https://www.instagram.com/"+encodeURIComponent(r.ig)+"/",target:"_blank",rel:"noopener",text:"Perfil completo ↗"}));
+  if(r.tk)l.push(h("a",{href:"https://www.tiktok.com/@"+encodeURIComponent(r.tk),target:"_blank",rel:"noopener",text:"TikTok ↗"}));
   if(r.reel)l.push(h("a",{href:r.reel,target:"_blank",rel:"noopener",text:"Abrir reel ↗"}));
   (r.samples||[]).forEach(function(u,i){l.push(h("a",{href:u,target:"_blank",rel:"noopener",text:"Video "+(i+1)+" ↗"}))});
   return h("div",{class:"links"},l)}
@@ -296,9 +356,54 @@ function profilePicker(r,keys){var ks=profKeys();
 function noteBox(r){var ta=h("textarea",{id:"nota",placeholder:"Por ejemplo: buena a cámara, pero parece menor de 25"});ta.value=r.notes||"";ta.addEventListener("change",function(){saveNote(r,ta.value)});
   return h("label",null,["Nota para el equipo",ta])}
 function bannerEl(){return banner?h("div",{class:"banner"+(banner.err?" err":""),text:banner.t}):null}
-function copyOpenBtn(r,text,cls,kbd){var a=h("a",{class:"btn "+(cls||"go"),href:chatUrl(r,text),target:"_blank",rel:"noopener"},[kbd?h("span",{class:"kbd",text:kbd}):svg(IC.copy,{w:20}),"Copiar y abrir su chat"]);
+function copyOpenBtn(r,text,cls,kbd){var a=h("a",{class:"btn "+(cls||"go"),href:chatUrl(r,text),target:"_blank",rel:"noopener"},[kbd?h("span",{class:"kbd",text:kbd}):svg(IC.copy,{w:20}),(!r.ig&&r.tk)?"Copiar y abrir su TikTok":"Copiar y abrir su chat"]);
   a.id="btn-copy";a.addEventListener("click",function(){copy(text).then(function(ok){toast(ok?"Mensaje copiado. Pégalo en el chat.":"No se pudo copiar: cópialo a mano")})});return a}
-function counts(){return {decide:found("new").length,maybe:found("maybe").length,send:sendList().length,applied:appliedList().length,follow:followList().length}}
+function counts(){return {decide:found("new").length,maybe:found("maybe").length,wait:waitList().length,send:sendList().length,applied:appliedList().length,follow:followList().length,rejected:rejectedList().length}}
+
+/* ---------- aprobadas en espera, conteo por segmento y rechazadas ---------- */
+function segKeys(){var ks=profKeys().slice();if(rows.some(function(r){return !profiles[r.profile]}))ks.push("");return ks}
+function segName(k){return k&&profiles[k]?profiles[k].name:"Sin perfil"}
+var STAGES=[["Revisar",function(r){return r.stage==="Encontrada"&&(!r.review||r.review==="Tal vez")}],["En espera",function(r){return r.stage==="Encontrada"&&r.review==="Aprobada"}],["Por mandar",function(r){return r.stage==="Encontrada"&&r.review==="Por mandar"}],["DM enviado",function(r){return r.stage==="Aprobada (DM enviado)"}],["Aplicaron",function(r){return r.stage==="Aplicó"}],["WhatsApp",function(r){return r.stage==="Aprobada con formulario"}],["Trato cerrado",function(r){return r.stage==="Trato cerrado"||r.stage==="Roster"}]];
+function countTable(){var ks=segKeys().filter(function(k){return rows.some(function(r){return (profiles[r.profile]?r.profile:"")===k})});
+  var head=h("tr",null,[h("th",{text:"Segmento"})].concat(STAGES.map(function(s){return h("th",{text:s[0]})})));
+  var body=ks.map(function(k){var mine=rows.filter(function(r){return (profiles[r.profile]?r.profile:"")===k});return h("tr",null,[h("td",{text:segName(k)})].concat(STAGES.map(function(s){var n=mine.filter(s[1]).length;return h("td",{text:n?String(n):"·"})})))});
+  var tot=h("tr",null,[h("td",{text:"Total"})].concat(STAGES.map(function(s){return h("td",{text:String(rows.filter(s[1]).length)})})));
+  return h("div",{class:"tscroll"},[h("table",{class:"ctable"},[h("thead",null,[head]),h("tbody",null,body.concat([tot]))])])}
+function rowWho(r,extra){return h("div",{class:"who"},[h("b",{text:r.name||handle(r)}),h("span",{class:"small muted",text:[handle(r),r.followers?fmtK(r.followers)+" seguidores":"",r.age?r.age+" años":"",r.city||""].filter(Boolean).join(" · ")}),h("div",{class:"chips"},[profChip(r),r.nse?h("span",{class:"chip",text:"NSE "+r.nse}):null,r.gender==="Hombre"?h("span",{class:"chip",text:"Hombre"}):null].concat(extra||[]))])}
+function waitView(w){
+  var list=waitList();
+  w.appendChild(h("div",{class:"mtop"},[h("div",{class:"t"},[h("span",{class:"small muted",text:"Aprobadas que todavía no entran al flujo"}),h("b",{text:list.length+" en espera"})])]));
+  w.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Pasa a Mandar solo las que quieras contactar esta semana. Las demás se quedan aquí guardadas por segmento."}));
+  w.appendChild(countTable());
+  if(!list.length){w.appendChild(h("div",{class:"empty",text:"Cuando apruebes candidatas en Revisar se guardan aquí, separadas por segmento."}));return}
+  var box=h("div",{class:"seglist"});
+  segKeys().forEach(function(k){var mine=list.filter(function(r){return (profiles[r.profile]?r.profile:"")===k});if(!mine.length)return;
+    var g=h("div",{class:"seggroup"},[h("div",{class:"seghead"},[h("b",{text:segName(k)+" · "+mine.length}),k?h("button",{type:"button",class:"solid",style:"min-height:36px;font-size:13px",onclick:function(){mine.forEach(function(r){patch(r,{"Revisión":"Por mandar"},{review:"Por mandar"},false)});toast(mine.length+" pasaron a Mandar")},text:"Pasar las "+mine.length+" a Mandar"}):h("span",{class:"small muted",text:"Elige su perfil para poder mandarlas"})])]);
+    mine.forEach(function(r){g.appendChild(h("div",{class:"item"},[rowWho(r),h("div",{class:"acts"},[
+      r.ig?h("a",{class:"btn",href:"https://www.instagram.com/"+encodeURIComponent(r.ig)+"/",target:"_blank",rel:"noopener",text:"Perfil ↗"}):null,
+      h("button",{type:"button",onclick:function(){patch(r,{"Revisión":"Tal vez"},{review:"Tal vez"},"Regresó a Tal vez")},text:"A Tal vez"}),
+      h("button",{type:"button",class:"go",disabled:!prof(r),onclick:function(){patch(r,{"Revisión":"Por mandar"},{review:"Por mandar"},"Pasó a Mandar")},text:"Mandar esta semana"})])]))});
+    box.appendChild(g)});
+  w.appendChild(box);
+}
+function rejView(w){
+  var list=rejectedList();
+  w.appendChild(h("div",{class:"mtop"},[h("div",{class:"t"},[h("span",{class:"small muted",text:"Descartadas, con el motivo"}),h("b",{text:list.length+" rechazadas"})])]));
+  if(!list.length){w.appendChild(h("div",{class:"empty",text:"No hay rechazadas."}));return}
+  var tally={};list.forEach(function(r){var m=r.motive||"Sin motivo";tally[m]=(tally[m]||0)+1});
+  w.appendChild(h("div",{class:"chips"},Object.keys(tally).sort(function(a,b){return tally[b]-tally[a]}).map(function(m){return h("span",{class:"chip"+(m==="Sin motivo"?"":" no"),text:m+" · "+tally[m]})})));
+  var g=h("div",{class:"seggroup"});
+  list.forEach(function(r){g.appendChild(h("div",{class:"item"},[h("div",{class:"who"},[h("b",{text:r.name||handle(r)}),h("span",{class:"small muted",text:[handle(r),r.origin||""].filter(Boolean).join(" · ")}),
+      h("div",{class:"chips"},[h("span",{class:"chip"+(r.motive?" no":""),text:r.motive||"Sin motivo guardado"}),profChip(r)]),
+      r.notes?h("p",{class:"small",style:"margin:4px 0 0;white-space:pre-wrap",text:r.notes}):h("span",{class:"small muted",text:"Sin comentario"})]),
+    h("div",{class:"acts"},[r.ig?h("a",{class:"btn",href:"https://www.instagram.com/"+encodeURIComponent(r.ig)+"/",target:"_blank",rel:"noopener",text:"Perfil ↗"}):null,
+      h("button",{type:"button",onclick:function(){patch(r,{"Etapa":"Encontrada","Revisión":"Tal vez","Motivo de rechazo":""},{stage:"Encontrada",review:"Tal vez",motive:""},"Recuperada: está en Tal vez")},text:"Recuperar"})])]))});
+  w.appendChild(g);
+}
+function moreView(w,c){
+  w.appendChild(h("div",{class:"mtop"},[h("div",{class:"t"},[h("span",{class:"small muted",text:"Más"}),h("b",{text:"Otras secciones"})])]));
+  w.appendChild(h("div",{class:"morenav"},[["follow","Seguimiento",c.follow],["rejected","Rechazadas",c.rejected]].map(function(t){return h("button",{type:"button",onclick:function(){view=t[0];oneIdx=0;render();window.scrollTo(0,0)}},[t[1],h("span",{class:"chip",text:String(t[2])})])})));
+}
 
 /* ---------- render ---------- */
 function render(){
@@ -311,9 +416,10 @@ function render(){
 /* celular */
 function mob(){
   var c=counts(),w=h("div",{class:"mwrap"});var b=bannerEl();if(b)w.appendChild(b);
-  if(view==="decide")mDecide(w,c);else if(view==="send")mSend(w);else oneView(w,view);
-  var tabs=h("nav",{class:"tabs","aria-label":"Secciones"},[["decide","Revisar",IC.rev,c.decide],["send","Mandar",IC.send,c.send],["applied","Aplicaron",IC.form,c.applied],["follow","Seguimiento",IC.clock,c.follow]].map(function(t){
-    return h("button",{type:"button","aria-selected":String(view===t[0]),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;noteOpen=false;render();window.scrollTo(0,0)}},[svg(t[2],{w:24,sw:2}),t[1]+(t[3]?" · "+t[3]:"")])}));
+  if(view==="decide")mDecide(w,c);else if(view==="send")mSend(w);else if(view==="wait")waitView(w);else if(view==="rejected")rejView(w);else if(view==="more")moreView(w,c);else oneView(w,view);
+  var tabs=h("nav",{class:"tabs","aria-label":"Secciones"},[["decide","Revisar",IC.rev,c.decide+c.maybe],["wait","Aprobadas",IC.ok,c.wait],["send","Mandar",IC.send,c.send],["applied","Aplicaron",IC.form,c.applied],["more","Más",IC.clock,c.follow]].map(function(t){
+    var sel=view===t[0]||(t[0]==="more"&&(view==="follow"||view==="rejected"));
+    return h("button",{type:"button","aria-selected":String(sel),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;noteOpen=false;render();window.scrollTo(0,0)}},[svg(t[2],{w:24,sw:2}),t[1]+(t[3]?" · "+t[3]:"")])}));
   var dock=h("div",{class:"mdock"});
   if(view==="decide"&&decideList().length){
     dock.appendChild(h("div",{class:"macts"},[
@@ -332,10 +438,10 @@ function mDecide(w,c){
   w.appendChild(h("div",{class:"mtop"},[h("div",{class:"t"},[h("span",{class:"small muted",text:sub==="new"?"Por revisar":"En Tal vez"}),h("b",{text:list.length?(Math.min(done+1,total))+" de "+total:"Todo revisado"})]),
     h("div",{style:"display:flex;gap:8px"},[h("button",{type:"button",class:"iconbtn","aria-label":"Deshacer",onclick:doUndo,disabled:!undo.length},[svg(IC.undo,{w:20})]),h("button",{type:"button",class:"iconbtn","aria-label":"Agregar candidata",onclick:openAdd},[svg(IC.plus,{w:20})])])]));
   w.appendChild(bar);w.appendChild(subToggle(c));
-  if(!list.length){w.appendChild(h("div",{class:"empty",text:sub==="new"?(c.send?"No hay más por revisar. Tienes "+c.send+" en Mandar.":"No hay candidatas por revisar."):"No hay ninguna en Tal vez."}));return}
+  if(!list.length){w.appendChild(h("div",{class:"empty",text:sub==="new"?(c.maybe?"No hay nuevas. Tienes "+c.maybe+" en Tal vez (botón de arriba)"+(c.wait?" y "+c.wait+" en Aprobadas.":"."):c.wait?"No hay más por revisar. Tienes "+c.wait+" en Aprobadas.":"No hay candidatas por revisar."):"No hay ninguna en Tal vez."}));return}
   var r=list[idx],card=h("div",{class:"mcard",id:"card"});
   card.appendChild(h("div",{class:"info",style:"padding-bottom:12px"},[
-    h("div",null,[h("div",{class:"name",text:r.name||"@"+r.ig}),r.ig?h("div",{class:"small muted",text:"@"+r.ig+(city(r)?" · "+city(r):"")}):null]),
+    h("div",null,[h("div",{class:"name",text:r.name||handle(r)}),handle(r)?h("div",{class:"small muted",text:handle(r)+(city(r)?" · "+city(r):"")}):null]),
     pillLinks(linksFor(r)),chipsFor(r,true),r.bio?h("p",{class:"bio clamp",text:r.bio}):null]));
   card.appendChild(reel(r));
   var info=h("div",{class:"info"},[
@@ -346,15 +452,16 @@ function mDecide(w,c){
 function mSend(w){
   var list=sendList();if(sendIdx>=list.length)sendIdx=0;
   w.appendChild(h("div",{class:"mtop"},[h("div",{class:"t"},[h("span",{class:"small muted",text:"Mandar mensaje de Instagram"}),h("b",{text:list.length?(sendIdx+1)+" de "+list.length:"Nada por mandar"})])]));
-  if(!list.length){w.appendChild(h("div",{class:"empty",text:"Cuando apruebes candidatas aparecen aquí, con su mensaje listo."}));return}
+  if(!list.length){w.appendChild(h("div",{class:"empty",text:c_wait()?"Nada por mandar. Pasa algunas desde Aprobadas ("+c_wait()+" en espera).":"Cuando pases candidatas desde Aprobadas aparecen aquí, con su mensaje listo."}));return}
   var r=list[sendIdx],p=prof(r),text=dmText(r);
   w.appendChild(h("div",{class:"dots"},list.map(function(x,i){return h("i",{style:i===sendIdx?"background:var(--ink)":""})})));
   w.appendChild(sendBody(r,p,text,false));
 }
+function c_wait(){return waitList().length}
 function sendBody(r,p,text,keys){
   var list=sendList();
   var box=h("div",{class:"msend"},[
-    h("div",{class:"mini"},[h("div",{style:"display:flex;flex-direction:column;gap:3px;min-width:0"},[h("b",{class:"name",style:"font-size:22px",text:r.name||"@"+r.ig}),h("span",{class:"small muted",text:"@"+r.ig+(r.followers?" · "+fmtK(r.followers):"")}),h("span",{class:"small",style:"color:var(--yes2);font-weight:700",text:"Aprobada"+(p?" · "+p.name:"")})])])]);
+    h("div",{class:"mini"},[h("div",{style:"display:flex;flex-direction:column;gap:3px;min-width:0"},[h("b",{class:"name",style:"font-size:22px",text:r.name||handle(r)}),h("span",{class:"small muted",text:handle(r)+(r.followers?" · "+fmtK(r.followers):"")}),h("div",{class:"chips"},[profChip(r),r.nse?h("span",{class:"chip",text:"NSE "+r.nse}):null])])])]);
   if(!p){box.appendChild(h("div",{class:"banner",text:"Elige su perfil para armar el mensaje."}));box.appendChild(profilePicker(r,keys));return box}
   if(!text){box.appendChild(h("div",{class:"banner err",text:"El perfil "+p.name+" no tiene mensaje cargado en Notion."}));return box}
   box.appendChild(h("span",{class:"small muted",style:"font-weight:600",text:"Mensaje que se copia"}));
@@ -363,6 +470,7 @@ function sendBody(r,p,text,keys){
   box.appendChild(h("div",{class:"row2",style:"grid-template-columns:1fr 2fr"},[
     h("button",{type:"button",id:"btn-skip",disabled:list.length<2,onclick:function(){sendIdx=(sendIdx+1)%list.length;render()}},[keys?h("span",{class:"kbd",text:"S"}):null,"Saltar"]),
     h("button",{type:"button",class:"solid",id:"btn-sent",onclick:function(){markSent(r)}},[keys?h("span",{class:"kbd",text:"E"}):null,"Ya lo mandé"])]));
+  box.appendChild(h("button",{type:"button",class:"ghost",onclick:function(){patch(r,{"Revisión":"Aprobada"},{review:"Aprobada"},"Regresó a Aprobadas")},text:"Regresar a Aprobadas (no mandar todavía)"}));
   box.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Al marcarlo se guarda la fecha en Notion y empieza el conteo de seguimientos."}));
   return box;
 }
@@ -374,15 +482,18 @@ function oneView(w,kind){
     list.length>1?h("div",{style:"display:flex;gap:6px"},[h("button",{type:"button",class:"iconbtn","aria-label":"Anterior",disabled:oneIdx===0,onclick:function(){oneIdx--;render()},text:"‹"}),h("button",{type:"button",class:"iconbtn","aria-label":"Siguiente",disabled:oneIdx>=list.length-1,onclick:function(){oneIdx++;render()},text:"›"})]):null]));
   if(!list.length){w.appendChild(h("div",{class:"empty",text:kind==="applied"?"Nadie ha llenado el formulario todavía.":"Nadie por recontactar hoy."}));return}
   var r=list[oneIdx],card=h("div",{class:"mcard",style:"padding:18px;gap:14px"});
-  card.appendChild(h("div",null,[h("div",{class:"name",style:"font-size:28px",text:r.name||"@"+r.ig}),h("div",{class:"small muted",text:"@"+r.ig})]));
+  card.appendChild(h("div",null,[h("div",{class:"name",style:"font-size:28px",text:r.name||handle(r)}),h("div",{class:"small muted",text:handle(r)})]));
   card.appendChild(chipsFor(r,true));
+  if(kind==="applied"&&r.review==="Aprobada")card.appendChild(h("div",{class:"banner",text:"Ya está aprobada. Pica Mandar WhatsApp cuando quieras que el asistente le escriba."}));
   if(kind==="applied"){
-    var dl=h("dl");[["Edad",r.age],["Ciudad y zona",r.city],["Pareja",r.partner?"Sí":"No"],["Hijos",r.kids?"Sí":"No"],["Pauta en colaboración",r.colab],["Emite factura",r.invoice],["Marcas previas",r.brands]].forEach(function(p){if(p[1]==null||p[1]==="")return;dl.appendChild(h("dt",{text:p[0]}));dl.appendChild(h("dd",{text:String(p[1])}))});
+    var dl=h("dl");[["Género",r.gender],["Edad",r.age],["Ciudad y zona",r.city],["NSE (estimado)",r.nse],["Pareja",r.partner?"Sí":"No"],["Hijos",r.kids?"Sí":"No"],["Pauta en colaboración",r.colab],["Emite factura",r.invoice],["Marcas previas",r.brands]].forEach(function(p){if(p[1]==null||p[1]==="")return;dl.appendChild(h("dt",{text:p[0]}));dl.appendChild(h("dd",{text:String(p[1])}))});
     card.appendChild(dl);card.appendChild(linksFor(r));
     if(r.wa)card.appendChild(h("a",{class:"btn",href:"https://wa.me/"+r.wa,target:"_blank",rel:"noopener",text:"Abrir su WhatsApp ↗"}));
-    card.appendChild(h("div",{class:"row2"},[h("button",{type:"button",class:"bno",onclick:function(){patch(r,{"Etapa":"Descartada"},{stage:"Descartada"},"Descartada")},text:"No"}),
-      h("button",{type:"button",class:"go",onclick:function(){patch(r,{"Etapa":"Aprobada con formulario"},{stage:"Aprobada con formulario"},"Aprobada. El sistema le escribe por WhatsApp en unos minutos.")},text:"Aprobar"})]));
-    card.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Al aprobar, el sistema le manda la bienvenida por WhatsApp automáticamente."}));
+    card.appendChild(profilePicker(r,false));
+    card.appendChild(h("div",{class:"row2"},[h("button",{type:"button",class:"bno",onclick:function(){rejectRow(r)},text:"No"}),
+      r.review==="Aprobada"?h("button",{type:"button",onclick:function(){patch(r,{"Revisión":""},{review:""},"Quitada de aprobadas")},text:"Quitar aprobación"}):h("button",{type:"button",onclick:function(){patch(r,{"Revisión":"Aprobada"},{review:"Aprobada"},"Aprobada. Queda aquí hasta que mandes el WhatsApp.")},text:"Aprobar (en espera)"})]));
+    card.appendChild(h("button",{type:"button",class:"go",disabled:!r.wa,onclick:function(){patch(r,{"Etapa":"Aprobada con formulario","Revisión":""},{stage:"Aprobada con formulario",review:""},"Listo. El asistente le escribe por WhatsApp en los próximos 5 minutos (de 9 a 21 h).")},text:r.wa?"Mandar WhatsApp":"Sin WhatsApp en su ficha"}));
+    card.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Llenar el formulario ya no dispara el WhatsApp. Sale solo cuando picas Mandar WhatsApp."}));
   }else{
     var t=fuText(r);card.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Primer mensaje hace "+daysSince(r.dm)+" días · "+r.follows+" de 2 seguimientos enviados"}));
     if(t){card.appendChild(h("div",{class:"bubble",text:t}));card.appendChild(copyOpenBtn(r,t,"go"));
@@ -398,10 +509,10 @@ function desk(){
   var c=counts(),w=h("div",{class:"dwrap"});
   var legend={decide:[["← → ↑ ↓","moverte"],["A","aprobar"],["T","tal vez"],["N","no"],["1–9","perfil"],["Z","deshacer"]],send:[["C","copiar y abrir"],["E","ya lo mandé"],["S","saltar"],["↑ ↓","moverte"]]}[view]||[];
   w.appendChild(h("header",{class:"dhead"},[h("div",{class:"brand"},[h("span",{class:"logo",text:"T&I"}),"Creadoras"]),
-    h("nav",{class:"seg","aria-label":"Secciones"},[["decide","Decidir",c.decide],["send","Mandar",c.send],["applied","Aplicaron",c.applied],["follow","Seguimiento",c.follow]].map(function(t){return h("button",{type:"button","aria-selected":String(view===t[0]),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;render()}},[t[1]+" · "+t[2]])})),
+    h("nav",{class:"seg","aria-label":"Secciones"},[["decide","Decidir",c.decide+c.maybe],["wait","Aprobadas",c.wait],["send","Mandar",c.send],["applied","Aplicaron",c.applied],["follow","Seguimiento",c.follow],["rejected","Rechazadas",c.rejected]].map(function(t){return h("button",{type:"button","aria-selected":String(view===t[0]),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;render()}},[t[1]+" · "+t[2]])})),
     h("div",{class:"legend"},legend.map(function(l){return h("span",null,[h("span",{class:"kbd",text:l[0]})," "+l[1]])}).concat([h("button",{type:"button",class:"ghost",onclick:openAdd,text:"+ Candidata"}),h("button",{type:"button",class:"ghost",onclick:load,text:"Actualizar"}),h("button",{type:"button",class:"ghost",onclick:logout,text:"Salir"})]))]));
   var b=bannerEl();if(b)w.appendChild(h("div",{style:"padding:12px 24px 0"},[b]));
-  if(view==="decide")w.appendChild(dDecide(c));else if(view==="send")w.appendChild(dSend());else{var s=h("div",{class:"single"}),col=h("div",{class:"col"});oneView(col,view);s.appendChild(col);w.appendChild(s)}
+  if(view==="decide")w.appendChild(dDecide(c));else if(view==="send")w.appendChild(dSend());else if(view==="wait"||view==="rejected"){var s2=h("div",{class:"single"}),col2=h("div",{class:"col",style:"max-width:980px"});(view==="wait"?waitView:rejView)(col2);s2.appendChild(col2);w.appendChild(s2)}else{var s=h("div",{class:"single"}),col=h("div",{class:"col"});oneView(col,view);s.appendChild(col);w.appendChild(s)}
   return w;
 }
 function dDecide(c){
@@ -409,17 +520,17 @@ function dDecide(c){
   var main=h("div",{class:"dmain"}),left=h("div",{style:"flex:1;display:flex;flex-direction:column"});
   left.appendChild(h("div",{style:"padding:16px 24px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},[subToggle(c),h("span",{class:"small muted",text:list.length+" en esta lista"})]));
   var grid=h("div",{class:"grid",id:"grid"});
-  if(!list.length)grid.appendChild(h("div",{class:"empty",style:"grid-column:1/-1",text:sub==="new"?(c.send?"No hay más por revisar. Tienes "+c.send+" listas en Mandar.":"No hay candidatas por revisar. Agrega una con + Candidata."):"No hay ninguna en Tal vez."}));
+  if(!list.length)grid.appendChild(h("div",{class:"empty",style:"grid-column:1/-1",text:sub==="new"?(c.maybe?"No hay nuevas. Tienes "+c.maybe+" en Tal vez (botón de arriba)"+(c.wait?" y "+c.wait+" en Aprobadas.":"."):c.wait?"No hay más por revisar. Tienes "+c.wait+" en Aprobadas.":"No hay candidatas por revisar. Agrega una con + Candidata."):"No hay ninguna en Tal vez."}));
   list.forEach(function(r,i){var p=prof(r);grid.appendChild(h("button",{type:"button",class:"gc","aria-current":String(i===idx),onclick:function(){idx=i;render()}},[
-    h("div",{style:"display:flex;justify-content:space-between;gap:8px"},[h("b",{text:r.name||"@"+r.ig}),r.reel?h("span",{class:"chip",text:"Reel"}):null]),
-    h("span",{class:"small muted",text:"@"+r.ig+(r.followers?" · "+fmtK(r.followers):"")}),
-    h("div",{class:"chips"},[h("span",{class:"chip"+(p?" ok":" warn"),text:p?p.name:"Elegir perfil"}),r.origin?h("span",{class:"chip",text:r.origin}):null]),
+    h("div",{style:"display:flex;justify-content:space-between;gap:8px"},[h("b",{text:r.name||handle(r)}),r.reel?h("span",{class:"chip",text:tkId(r.reel)?"TikTok":"Reel"}):null]),
+    h("span",{class:"small muted",text:handle(r)+(r.followers?" · "+fmtK(r.followers):"")}),
+    h("div",{class:"chips"},[profChip(r),r.gender==="Hombre"?h("span",{class:"chip",text:"Hombre"}):null,r.origin?h("span",{class:"chip",text:r.origin}):null]),
     r.bio?h("p",{class:"bio",text:r.bio}):null]))});
   left.appendChild(grid);main.appendChild(left);
   var r=list[idx];if(!r){main.appendChild(h("aside",{class:"panel"},[tallyEl(c)]));return main}
   main.appendChild(h("aside",{class:"panel"},[
     reel(r),
-    h("div",null,[h("div",{class:"name",text:r.name||"@"+r.ig}),h("div",{class:"small muted",style:"margin-top:6px",text:"@"+r.ig+(r.followers?" · "+fmtK(r.followers)+" seguidores":"")})]),
+    h("div",null,[h("div",{class:"name",text:r.name||handle(r)}),h("div",{class:"small muted",style:"margin-top:6px",text:handle(r)+(r.followers?" · "+fmtK(r.followers)+" seguidores":"")})]),
     chipsFor(r,false),r.bio?h("p",{class:"bio",text:r.bio}):null,linksFor(r),
     h("span",{class:"small muted",style:"font-weight:600",text:"Perfil que aparenta · define el mensaje"}),profilePicker(r,true),
     noteBox(r),
@@ -430,15 +541,15 @@ function dDecide(c){
   return main;
 }
 function tallyEl(c){var d=tally.yes+tally.maybe+tally.no;return h("div",{class:"tally"},[h("span",null,[h("b",{text:"Esta sesión: "}),d+" decididas · "+tally.yes+" sí · "+tally.maybe+" tal vez · "+tally.no+" no"]),
-  c.send?h("button",{type:"button",class:"solid",style:"min-height:36px;font-size:13px",onclick:function(){view="send";sendIdx=0;render()},text:"Mandar "+c.send+" →"}):null])}
+  c.wait?h("button",{type:"button",class:"solid",style:"min-height:36px;font-size:13px",onclick:function(){view="wait";render()},text:"Aprobadas "+c.wait+" →"}):null])}
 function dSend(){
   var list=sendList();if(sendIdx>=list.length)sendIdx=0;
   var wrap=h("div",{class:"dsend"}),q=h("nav",{class:"qlist","aria-label":"Por mandar"});
   q.appendChild(h("div",{style:"padding:4px 18px 10px;font-weight:700",text:list.length+" por mandar"}));
-  list.forEach(function(r,i){var p=prof(r);q.appendChild(h("button",{type:"button",class:"qi","aria-current":String(i===sendIdx),onclick:function(){sendIdx=i;render()}},[h("b",{style:"font-size:14px",text:r.name||"@"+r.ig}),h("span",{class:"small muted",text:p?p.name:"Sin perfil"})]))});
+  list.forEach(function(r,i){var p=prof(r);q.appendChild(h("button",{type:"button",class:"qi","aria-current":String(i===sendIdx),onclick:function(){sendIdx=i;render()}},[h("b",{style:"font-size:14px",text:r.name||handle(r)}),h("span",{class:"small muted",text:p?p.name:"Sin perfil"})]))});
   wrap.appendChild(q);
   var pane=h("div",{class:"sendpane"}),col=h("div",{class:"sendcol"});
-  if(!list.length)col.appendChild(h("div",{class:"empty",text:"Cuando apruebes candidatas en Decidir aparecen aquí con su mensaje listo."}));
+  if(!list.length)col.appendChild(h("div",{class:"empty",text:c_wait()?"Nada por mandar. Pasa algunas desde Aprobadas ("+c_wait()+" en espera).":"Cuando pases candidatas desde Aprobadas aparecen aquí con su mensaje listo."}));
   else{var r=list[sendIdx];col.appendChild(sendBody(r,prof(r),dmText(r),true))}
   pane.appendChild(col);wrap.appendChild(pane);return wrap;
 }
@@ -456,6 +567,7 @@ document.addEventListener("keydown",function(e){
   if(!ready||e.metaKey||e.ctrlKey||e.altKey)return;
   if(e.target.closest("input,select,textarea")){if(e.key==="Escape")e.target.blur();return}
   if($("dlg").open)return;
+  if($("nodlg").open){if(/^[1-9]$/.test(e.key)){var b=$("no-motivos").children[+e.key-1];if(b){b.click();e.preventDefault()}}return}
   var k=e.key.toLowerCase(),hit=true;
   if(view==="decide"){var list=decideList(),r=list[idx];
     if(D()&&(k==="arrowright"||k==="arrowleft"||k==="arrowdown"||k==="arrowup")){var cols=gridCols(),d=k==="arrowright"?1:k==="arrowleft"?-1:k==="arrowdown"?cols:-cols;idx=Math.max(0,Math.min(list.length-1,idx+d));render();var cur=document.querySelector('.gc[aria-current="true"]');if(cur)cur.scrollIntoView({block:"nearest"})}
@@ -474,6 +586,8 @@ mq.addEventListener?mq.addEventListener("change",render):mq.addListener(render);
 /* ---------- agregar candidata ---------- */
 function openAdd(){var s=$("f-profile");s.textContent="";Object.keys(profiles).forEach(function(k){var o=document.createElement("option");o.value=k;o.textContent=profiles[k].name;s.appendChild(o)});$("f-err").hidden=true;$("addform").reset();$("dlg").showModal()}
 $("f-cancel").addEventListener("click",function(){$("dlg").close()});
+$("no-cancel").addEventListener("click",function(){noCb=null;$("nodlg").close()});
+$("noform").addEventListener("submit",function(e){e.preventDefault();if(!noSel)return;var cb=noCb,m=noSel,n=$("no-note").value;noCb=null;$("nodlg").close();if(cb)cb(m,n)});
 $("addform").addEventListener("submit",function(e){
   e.preventDefault();var err=$("f-err");err.hidden=true;
   var raw=$("f-ig").value.trim(),m=raw.match(/instagram\.com\/([A-Za-z0-9._]+)/),ig=(m?m[1]:raw).replace(/^@/,"").replace(/\/$/,"");
