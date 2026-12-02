@@ -106,6 +106,7 @@ body.m .chip.prof{background:#241c45;color:#b9a8ff}
 .macts{display:flex;justify-content:center;align-items:center;gap:24px;padding-bottom:10px}
 .round{border-radius:999px;padding:0;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .round.big{width:66px;height:66px}.round.mid{width:52px;height:52px}
+.sortseg{flex-wrap:wrap;gap:4px}
 .tabs{display:flex;background:var(--bg);border-top:1px solid var(--line);padding:4px 6px calc(6px + env(safe-area-inset-bottom))}
 .tabs button{flex:1;flex-direction:column;gap:2px;background:none;color:var(--muted);font-size:10px;font-weight:600;min-height:50px;padding:0;border-radius:10px}
 .tabs button[aria-selected="true"]{color:var(--ink)}
@@ -236,7 +237,9 @@ function norm(pg){
     colab:sel(r["Abierta a colab"]),invoice:sel(r["Emite factura"]),samples:samples.filter(function(u,i,a){return a.indexOf(u)===i}),
     brands:txt(r["Marcas con las que ha trabajado"]),bio:txt(r["Bio"]),portfolio:firstUrl(r["Portafolio"]&&r["Portafolio"].url),notes:txt(r["Comentarios"]),review:sel(r["Revisión"]),wa:String((r["WhatsApp"]&&r["WhatsApp"].phone_number)||"").replace(/[^\d]/g,""),
     gender:sel(r["Género"]),nse:sel(r["NSE estimado"]),cp:txt(r["Código postal"]),motive:sel(r["Motivo de rechazo"]),tk:txt(r["Usuario TikTok"]).trim().replace(/^@/,""),
-    platform:sel(r["Plataforma de origen"]),offer:(r["Oferta enviada"]&&r["Oferta enviada"].date&&r["Oferta enviada"].date.start)||"",edited:pg.last_edited_time||""}
+    platform:sel(r["Plataforma de origen"]),offer:(r["Oferta enviada"]&&r["Oferta enviada"].date&&r["Oferta enviada"].date.start)||"",edited:pg.last_edited_time||"",
+    deal:sel(r["Tipo de trato"]),rate:r["Tarifa"]&&r["Tarifa"].number,perfume:txt(r["Perfume elegido"]),human:!!(r["Chat con humano"]&&r["Chat con humano"].checkbox),
+    drive:(function(){var k=Object.keys(r).filter(function(k){return /drive/i.test(k)})[0];return k?firstUrl((r[k]&&r[k].url)||txt(r[k])):""})()}
 }
 function sample(){
   var dm="Hola {nombre}, ¿cómo estás? Soy Dani, de Twins & Icons.\n\nVi tus videos y me encantó tu contenido 🌟 ¿Te interesaría trabajar con nosotros? 🤍";
@@ -261,7 +264,9 @@ function sample(){
     {id:"k",name:"Itzel Ríos",ig:"itzel.rios",stage:"Aplicó",origin:"Convocatoria",profile:"p1",age:29,city:"Narvarte, Benito Juárez, Ciudad de México, CP 03020",cp:"03020",nse:"C+",gender:"Mujer",partner:true,kids:false,colab:"Sí",invoice:"Sí",brands:"Skincare local",samples:["https://www.instagram.com/"],follows:0,wa:"5215500000000",review:"Aprobada"},
     {id:"k2",name:"Andrés Vega",ig:"andresvega",stage:"Aplicó",origin:"Convocatoria",profile:"p4",age:31,city:"Zapopan, Jalisco, CP 45010",cp:"45010",nse:"A/B",gender:"Hombre",partner:true,kids:true,colab:"Depende",invoice:"No",samples:[],follows:0,wa:"5213300000000"},
     {id:"k3",name:"Sara León",ig:"saraleon",stage:"Aprobada con formulario",origin:"Convocatoria",profile:"p2",gender:"Mujer",follows:0,samples:[]},
-    {id:"k4",name:"Paty Gómez",ig:"patygomez",stage:"Trato cerrado",origin:"Búsqueda",profile:"p1",gender:"Mujer",follows:0,samples:[]},
+    {id:"k4",name:"Paty Gómez",ig:"patygomez",stage:"Trato cerrado",origin:"Búsqueda",profile:"p1",gender:"Mujer",age:28,city:"Coyoacán, CDMX",follows:0,samples:[],deal:"Producto + pago",rate:1600,perfume:"Inspirado en Libre",wa:"5215511111111"},
+    {id:"k5",name:"Laura Pérez",ig:"lauperez",stage:"Trato cerrado",origin:"Convocatoria",profile:"p2",gender:"Mujer",age:39,city:"Puebla",follows:0,samples:[],deal:"Solo producto",perfume:"Inspirado en Good Girl"},
+    {id:"k6",name:"Diego Torres",ig:"diegotorres",stage:"Roster",origin:"Búsqueda",profile:"p4",gender:"Hombre",age:31,city:"Monterrey",follows:0,samples:[],human:true},
     {id:"l",name:"Brenda Cano",ig:"brendacano",stage:"Aprobada (DM enviado)",origin:"Búsqueda",profile:"p1",dm:"2020-01-01",follows:0,samples:[]}];
 }
 function load(){
@@ -281,6 +286,14 @@ function sendList(){return found("send")}
 function waitList(){return found("liked")}
 function appliedList(){return rows.filter(function(r){return r.stage==="Aplicó"}).sort(function(a,b){return (b.review==="Aprobada")-(a.review==="Aprobada")})}
 function rejectedList(){return rows.filter(function(r){return r.stage==="Descartada"}).sort(function(a,b){return String(b.edited||"").localeCompare(String(a.edited||""))})}
+var closedSort="perfil";
+function closedList(){var l=rows.filter(function(r){return r.stage==="Trato cerrado"||r.stage==="Roster"});
+  var age=function(r){return r.age?Number(r.age):999};
+  var by={perfil:function(a,b){return profKeys().concat([""]).indexOf(profiles[a.profile]?a.profile:"")-profKeys().concat([""]).indexOf(profiles[b.profile]?b.profile:"")||age(a)-age(b)},
+    edad:function(a,b){return age(a)-age(b)},edadd:function(a,b){return (b.age||-1)-(a.age||-1)},
+    reciente:function(a,b){return String(b.edited||"").localeCompare(String(a.edited||""))},
+    seguidores:function(a,b){return (b.followers||0)-(a.followers||0)}};
+  return l.sort(by[closedSort]||by.perfil)}
 function followList(){return rows.filter(function(r){if(r.stage!=="Aprobada (DM enviado)")return false;var d=daysSince(r.dm);return (r.follows===0&&d>=4)||(r.follows===1&&d>=8)||(r.follows>=2&&d>=12)})}
 function prof(r){var p=profiles[r.profile];if(p)return p;var g=r.gender==="Hombre"?/^hombre/i:/^mujer/i;var k=profKeys().filter(function(k){return g.test(profiles[k].name)})[0];return k?profiles[k]:null} // el mensaje solo cambia por género; sin perfil usa el de su género
 function fill(text,r){var first=(r.name||"").trim().split(/\s+/)[0]||"";var t=text||"";
@@ -360,7 +373,7 @@ function noteBox(r){var ta=h("textarea",{id:"nota",placeholder:"Por ejemplo: bue
 function bannerEl(){return banner?h("div",{class:"banner"+(banner.err?" err":""),text:banner.t}):null}
 function copyOpenBtn(r,text,cls,kbd){var a=h("a",{class:"btn "+(cls||"go"),href:chatUrl(r,text),target:"_blank",rel:"noopener"},[kbd?h("span",{class:"kbd",text:kbd}):svg(IC.copy,{w:20}),(!r.ig&&r.tk)?"Copiar y abrir su TikTok":"Copiar y abrir su chat"]);
   a.id="btn-copy";a.addEventListener("click",function(){copy(text).then(function(ok){toast(ok?"Mensaje copiado. Pégalo en el chat.":"No se pudo copiar: cópialo a mano")})});return a}
-function counts(){return {decide:found("new").length,maybe:found("maybe").length,wait:waitList().length,send:sendList().length,applied:appliedList().length,follow:followList().length,rejected:rejectedList().length}}
+function counts(){return {decide:found("new").length,maybe:found("maybe").length,wait:waitList().length,send:sendList().length,applied:appliedList().length,follow:followList().length,rejected:rejectedList().length,closed:closedList().length}}
 
 /* ---------- aprobadas en espera, conteo por segmento y rechazadas ---------- */
 function segKeys(){var ks=profKeys().slice();if(rows.some(function(r){return !profiles[r.profile]}))ks.push("");return ks}
@@ -402,9 +415,30 @@ function rejView(w){
       h("button",{type:"button",onclick:function(){patch(r,{"Etapa":"Encontrada","Revisión":"Tal vez","Motivo de rechazo":""},{stage:"Encontrada",review:"Tal vez",motive:""},"Recuperada: está en Tal vez")},text:"Recuperar"})])]))});
   w.appendChild(g);
 }
+function closedView(w){
+  var list=closedList();
+  w.appendChild(h("div",{class:"mtop"},[h("div",{class:"t"},[h("span",{class:"small muted",text:"Trato cerrado y roster"}),h("b",{text:list.length+" cerradas"})])]));
+  if(!list.length){w.appendChild(h("div",{class:"empty",text:"Todavía no hay creadoras con trato cerrado."}));return}
+  var tally={};list.forEach(function(r){var k=segName(profiles[r.profile]?r.profile:"");tally[k]=(tally[k]||0)+1});
+  w.appendChild(h("div",{class:"chips"},Object.keys(tally).map(function(k){return h("span",{class:"chip prof",text:k+" · "+tally[k]})})));
+  w.appendChild(h("div",{class:"seg sortseg","aria-label":"Ordenar"},[h("span",{class:"small muted",style:"align-self:center;padding:0 6px",text:"Ordenar:"})].concat([["perfil","Por perfil"],["edad","Edad ↑"],["edadd","Edad ↓"],["reciente","Más recientes"],["seguidores","Seguidores"]].map(function(o){
+    return h("button",{type:"button","aria-selected":String(closedSort===o[0]),onclick:function(){closedSort=o[0];render()},text:o[1]})}))));
+  function item(r){var info=[r.deal,r.rate?"$"+Number(r.rate).toLocaleString("es-MX"):"",r.perfume?"Perfume: "+r.perfume:""].filter(Boolean).join(" · ");
+    return h("div",{class:"item"},[h("div",{class:"who"},[rowWho(r,[r.stage==="Roster"?h("span",{class:"chip prof",text:"Roster"}):null,r.human?h("span",{class:"chip warn",text:"Con Daniela"}):null]),
+      info?h("span",{class:"small",style:"margin-top:4px",text:info}):null]),
+      h("div",{class:"acts"},[r.ig?h("a",{class:"btn",href:"https://www.instagram.com/"+encodeURIComponent(r.ig)+"/",target:"_blank",rel:"noopener",text:"Perfil ↗"}):r.tk?h("a",{class:"btn",href:"https://www.tiktok.com/@"+encodeURIComponent(r.tk),target:"_blank",rel:"noopener",text:"TikTok ↗"}):null,
+        r.wa?h("a",{class:"btn",href:"https://wa.me/"+r.wa,target:"_blank",rel:"noopener",text:"WhatsApp ↗"}):null,
+        r.drive?h("a",{class:"btn",href:r.drive,target:"_blank",rel:"noopener",text:"Drive ↗"}):null,
+        h("a",{class:"btn",href:"https://www.notion.so/"+r.id,target:"_blank",rel:"noopener",text:"Notion ↗"})])])}
+  var box=h("div",{class:"seglist"});
+  if(closedSort==="perfil"){segKeys().forEach(function(k){var mine=list.filter(function(r){return (profiles[r.profile]?r.profile:"")===k});if(!mine.length)return;
+    var g=h("div",{class:"seggroup"},[h("div",{class:"seghead"},[h("b",{text:segName(k)+" · "+mine.length})])]);mine.forEach(function(r){g.appendChild(item(r))});box.appendChild(g)})}
+  else{var g=h("div",{class:"seggroup"});list.forEach(function(r){g.appendChild(item(r))});box.appendChild(g)}
+  w.appendChild(box);
+}
 function moreView(w,c){
   w.appendChild(h("div",{class:"mtop"},[h("div",{class:"t"},[h("span",{class:"small muted",text:"Más"}),h("b",{text:"Otras secciones"})])]));
-  w.appendChild(h("div",{class:"morenav"},[["follow","Seguimiento",c.follow],["rejected","Rechazadas",c.rejected]].map(function(t){return h("button",{type:"button",onclick:function(){view=t[0];oneIdx=0;render();window.scrollTo(0,0)}},[t[1],h("span",{class:"chip",text:String(t[2])})])})));
+  w.appendChild(h("div",{class:"morenav"},[["closed","Trato cerrado",c.closed],["follow","Seguimiento",c.follow],["rejected","Rechazadas",c.rejected]].map(function(t){return h("button",{type:"button",onclick:function(){view=t[0];oneIdx=0;render();window.scrollTo(0,0)}},[t[1],h("span",{class:"chip",text:String(t[2])})])})));
 }
 
 /* ---------- render ---------- */
@@ -418,9 +452,9 @@ function render(){
 /* celular */
 function mob(){
   var c=counts(),w=h("div",{class:"mwrap"});var b=bannerEl();if(b)w.appendChild(b);
-  if(view==="decide")mDecide(w,c);else if(view==="send")mSend(w);else if(view==="wait")waitView(w);else if(view==="rejected")rejView(w);else if(view==="more")moreView(w,c);else oneView(w,view);
+  if(view==="decide")mDecide(w,c);else if(view==="send")mSend(w);else if(view==="wait")waitView(w);else if(view==="rejected")rejView(w);else if(view==="closed")closedView(w);else if(view==="more")moreView(w,c);else oneView(w,view);
   var tabs=h("nav",{class:"tabs","aria-label":"Secciones"},[["decide","Revisar",IC.rev,c.decide+c.maybe],["wait","Aprobadas",IC.ok,c.wait],["send","Mandar",IC.send,c.send],["applied","Aplicaron",IC.form,c.applied],["more","Más",IC.clock,c.follow]].map(function(t){
-    var sel=view===t[0]||(t[0]==="more"&&(view==="follow"||view==="rejected"));
+    var sel=view===t[0]||(t[0]==="more"&&(view==="follow"||view==="rejected"||view==="closed"));
     return h("button",{type:"button","aria-selected":String(sel),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;noteOpen=false;render();window.scrollTo(0,0)}},[svg(t[2],{w:24,sw:2}),t[1]+(t[3]?" · "+t[3]:"")])}));
   var dock=h("div",{class:"mdock"});
   if(view==="decide"&&decideList().length){
@@ -510,10 +544,10 @@ function desk(){
   var c=counts(),w=h("div",{class:"dwrap"});
   var legend={decide:[["← → ↑ ↓","moverte"],["A","aprobar"],["T","tal vez"],["N","no"],["Z","deshacer"]],send:[["C","copiar y abrir"],["E","ya lo mandé"],["S","saltar"],["↑ ↓","moverte"]]}[view]||[];
   w.appendChild(h("header",{class:"dhead"},[h("div",{class:"brand"},[h("span",{class:"logo",text:"T&I"}),"Creadoras"]),
-    h("nav",{class:"seg","aria-label":"Secciones"},[["decide","Decidir",c.decide+c.maybe],["wait","Aprobadas",c.wait],["send","Mandar",c.send],["applied","Aplicaron",c.applied],["follow","Seguimiento",c.follow],["rejected","Rechazadas",c.rejected]].map(function(t){return h("button",{type:"button","aria-selected":String(view===t[0]),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;render()}},[t[1]+" · "+t[2]])})),
+    h("nav",{class:"seg","aria-label":"Secciones"},[["decide","Decidir",c.decide+c.maybe],["wait","Aprobadas",c.wait],["send","Mandar",c.send],["applied","Aplicaron",c.applied],["follow","Seguimiento",c.follow],["rejected","Rechazadas",c.rejected],["closed","Trato cerrado",c.closed]].map(function(t){return h("button",{type:"button","aria-selected":String(view===t[0]),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;render()}},[t[1]+" · "+t[2]])})),
     h("div",{class:"legend"},legend.map(function(l){return h("span",null,[h("span",{class:"kbd",text:l[0]})," "+l[1]])}).concat([h("button",{type:"button",class:"ghost",onclick:openAdd,text:"+ Candidata"}),h("button",{type:"button",class:"ghost",onclick:load,text:"Actualizar"}),h("button",{type:"button",class:"ghost",onclick:logout,text:"Salir"})]))]));
   var b=bannerEl();if(b)w.appendChild(h("div",{style:"padding:12px 24px 0"},[b]));
-  if(view==="decide")w.appendChild(dDecide(c));else if(view==="send")w.appendChild(dSend());else if(view==="wait"||view==="rejected"){var s2=h("div",{class:"single"}),col2=h("div",{class:"col",style:"max-width:980px"});(view==="wait"?waitView:rejView)(col2);s2.appendChild(col2);w.appendChild(s2)}else{var s=h("div",{class:"single"}),col=h("div",{class:"col"});oneView(col,view);s.appendChild(col);w.appendChild(s)}
+  if(view==="decide")w.appendChild(dDecide(c));else if(view==="send")w.appendChild(dSend());else if(view==="wait"||view==="rejected"||view==="closed"){var s2=h("div",{class:"single"}),col2=h("div",{class:"col",style:"max-width:980px"});(view==="wait"?waitView:view==="closed"?closedView:rejView)(col2);s2.appendChild(col2);w.appendChild(s2)}else{var s=h("div",{class:"single"}),col=h("div",{class:"col"});oneView(col,view);s.appendChild(col);w.appendChild(s)}
   return w;
 }
 function dDecide(c){
