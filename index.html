@@ -132,6 +132,8 @@ body.m .chip.prof{background:#241c45;color:#b9a8ff}
 .gc .bio{font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .panel{width:440px;flex:none;align-self:stretch;background:var(--card);border-left:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:14px;position:sticky;top:61px;max-height:calc(100vh - 61px);overflow:auto}
 .panel .name{font-size:32px}
+.panel>*{flex-shrink:0}
+.panel .acts3{position:sticky;bottom:-20px;background:var(--card);padding:10px 0 20px;margin-bottom:-20px;z-index:2}
 .acts3{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px}
 .acts3 button{min-height:52px;font-size:15px}
 .tally{padding:12px;border-radius:14px;background:var(--card2);font-size:13px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
@@ -280,7 +282,7 @@ function waitList(){return found("liked")}
 function appliedList(){return rows.filter(function(r){return r.stage==="Aplicó"}).sort(function(a,b){return (b.review==="Aprobada")-(a.review==="Aprobada")})}
 function rejectedList(){return rows.filter(function(r){return r.stage==="Descartada"}).sort(function(a,b){return String(b.edited||"").localeCompare(String(a.edited||""))})}
 function followList(){return rows.filter(function(r){if(r.stage!=="Aprobada (DM enviado)")return false;var d=daysSince(r.dm);return (r.follows===0&&d>=4)||(r.follows===1&&d>=8)||(r.follows>=2&&d>=12)})}
-function prof(r){return profiles[r.profile]||null}
+function prof(r){var p=profiles[r.profile];if(p)return p;var g=r.gender==="Hombre"?/^hombre/i:/^mujer/i;var k=profKeys().filter(function(k){return g.test(profiles[k].name)})[0];return k?profiles[k]:null} // el mensaje solo cambia por género; sin perfil usa el de su género
 function fill(text,r){var first=(r.name||"").trim().split(/\s+/)[0]||"";var t=text||"";
   if(!r.topic)t=t.replace(/Vi tu video de \{tema del reel\} y/,"Vi tus videos y");
   t=t.replace(/\{tema del reel\}/g,r.topic||"").replace(/\{nombre\}/g,first);
@@ -332,7 +334,7 @@ function reel(r){var tid=tkId(r.reel);if(tid)return h("div",{class:"reelbox"},[h
   var code=reelCode(r.reel||(r.samples||[])[0]);
   if(code)return h("div",{class:"reelbox"},[h("iframe",{src:"https://www.instagram.com/reel/"+code+"/embed/",title:"Reel de "+(r.name||r.ig),loading:"lazy",allowfullscreen:true,scrolling:"no"})]);
   return h("div",{class:"reelbox"},[h("div",{class:"noreel"},["Sin reel guardado",r.ig?h("a",{class:"btn",href:"https://www.instagram.com/"+encodeURIComponent(r.ig)+"/reels/",target:"_blank",rel:"noopener",text:"Ver sus reels"}):r.tk?h("a",{class:"btn",href:"https://www.tiktok.com/@"+encodeURIComponent(r.tk),target:"_blank",rel:"noopener",text:"Ver su TikTok"}):null])])}
-function profChip(r){var p=prof(r);return h("span",{class:"chip"+(p?" prof":" warn"),text:p?p.name:"Sin perfil"})}
+function profChip(r){var p=profiles[r.profile]||null;return h("span",{class:"chip"+(p?" prof":" warn"),text:p?p.name:"Sin perfil"})}
 function chipsFor(r,withProfile){var c=[];
   if(withProfile)c.push(profChip(r));
   if(r.nse)c.push(h("span",{class:"chip",text:"NSE "+r.nse}));
@@ -442,10 +444,9 @@ function mDecide(w,c){
   var r=list[idx],card=h("div",{class:"mcard",id:"card"});
   card.appendChild(h("div",{class:"info",style:"padding-bottom:12px"},[
     h("div",null,[h("div",{class:"name",text:r.name||handle(r)}),handle(r)?h("div",{class:"small muted",text:handle(r)+(city(r)?" · "+city(r):"")}):null]),
-    pillLinks(linksFor(r)),chipsFor(r,true),r.bio?h("p",{class:"bio clamp",text:r.bio}):null]));
+    pillLinks(linksFor(r)),chipsFor(r,true)]));
   card.appendChild(reel(r));
   var info=h("div",{class:"info"},[
-    h("span",{class:"small muted",text:"Perfil que aparenta (define el mensaje)"}),profilePicker(r,false),
     noteOpen||r.notes?noteBox(r):h("button",{type:"button",onclick:function(){noteOpen=true;render();var n=$("nota");if(n)n.focus()},text:"+ Nota para el equipo"})]);
   card.appendChild(info);w.appendChild(card);swipe(card);
 }
@@ -507,7 +508,7 @@ function oneView(w,kind){
 /* computadora */
 function desk(){
   var c=counts(),w=h("div",{class:"dwrap"});
-  var legend={decide:[["← → ↑ ↓","moverte"],["A","aprobar"],["T","tal vez"],["N","no"],["1–9","perfil"],["Z","deshacer"]],send:[["C","copiar y abrir"],["E","ya lo mandé"],["S","saltar"],["↑ ↓","moverte"]]}[view]||[];
+  var legend={decide:[["← → ↑ ↓","moverte"],["A","aprobar"],["T","tal vez"],["N","no"],["Z","deshacer"]],send:[["C","copiar y abrir"],["E","ya lo mandé"],["S","saltar"],["↑ ↓","moverte"]]}[view]||[];
   w.appendChild(h("header",{class:"dhead"},[h("div",{class:"brand"},[h("span",{class:"logo",text:"T&I"}),"Creadoras"]),
     h("nav",{class:"seg","aria-label":"Secciones"},[["decide","Decidir",c.decide+c.maybe],["wait","Aprobadas",c.wait],["send","Mandar",c.send],["applied","Aplicaron",c.applied],["follow","Seguimiento",c.follow],["rejected","Rechazadas",c.rejected]].map(function(t){return h("button",{type:"button","aria-selected":String(view===t[0]),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;render()}},[t[1]+" · "+t[2]])})),
     h("div",{class:"legend"},legend.map(function(l){return h("span",null,[h("span",{class:"kbd",text:l[0]})," "+l[1]])}).concat([h("button",{type:"button",class:"ghost",onclick:openAdd,text:"+ Candidata"}),h("button",{type:"button",class:"ghost",onclick:load,text:"Actualizar"}),h("button",{type:"button",class:"ghost",onclick:logout,text:"Salir"})]))]));
@@ -524,15 +525,13 @@ function dDecide(c){
   list.forEach(function(r,i){var p=prof(r);grid.appendChild(h("button",{type:"button",class:"gc","aria-current":String(i===idx),onclick:function(){idx=i;render()}},[
     h("div",{style:"display:flex;justify-content:space-between;gap:8px"},[h("b",{text:r.name||handle(r)}),r.reel?h("span",{class:"chip",text:tkId(r.reel)?"TikTok":"Reel"}):null]),
     h("span",{class:"small muted",text:handle(r)+(r.followers?" · "+fmtK(r.followers):"")}),
-    h("div",{class:"chips"},[profChip(r),r.gender==="Hombre"?h("span",{class:"chip",text:"Hombre"}):null,r.origin?h("span",{class:"chip",text:r.origin}):null]),
-    r.bio?h("p",{class:"bio",text:r.bio}):null]))});
+    h("div",{class:"chips"},[profChip(r),r.gender==="Hombre"?h("span",{class:"chip",text:"Hombre"}):null,r.origin?h("span",{class:"chip",text:r.origin}):null])]))});
   left.appendChild(grid);main.appendChild(left);
   var r=list[idx];if(!r){main.appendChild(h("aside",{class:"panel"},[tallyEl(c)]));return main}
   main.appendChild(h("aside",{class:"panel"},[
     reel(r),
     h("div",null,[h("div",{class:"name",text:r.name||handle(r)}),h("div",{class:"small muted",style:"margin-top:6px",text:handle(r)+(r.followers?" · "+fmtK(r.followers)+" seguidores":"")})]),
-    chipsFor(r,false),r.bio?h("p",{class:"bio",text:r.bio}):null,linksFor(r),
-    h("span",{class:"small muted",style:"font-weight:600",text:"Perfil que aparenta · define el mensaje"}),profilePicker(r,true),
+    chipsFor(r,false),linksFor(r),
     noteBox(r),
     h("div",{class:"acts3"},[h("button",{type:"button",class:"bno",id:"btn-no",onclick:function(){decide("no")}},[h("span",{class:"kbd",text:"N"}),"No"]),
       h("button",{type:"button",class:"bmaybe",id:"btn-maybe",onclick:function(){decide("maybe")}},[h("span",{class:"kbd",text:"T"}),"Tal vez"]),
@@ -573,7 +572,6 @@ document.addEventListener("keydown",function(e){
     if(D()&&(k==="arrowright"||k==="arrowleft"||k==="arrowdown"||k==="arrowup")){var cols=gridCols(),d=k==="arrowright"?1:k==="arrowleft"?-1:k==="arrowdown"?cols:-cols;idx=Math.max(0,Math.min(list.length-1,idx+d));render();var cur=document.querySelector('.gc[aria-current="true"]');if(cur)cur.scrollIntoView({block:"nearest"})}
     else if(!D()&&k==="arrowright")decide("yes");else if(!D()&&k==="arrowleft")decide("no");else if(!D()&&k==="arrowup")decide("maybe");
     else if(k==="a")decide("yes");else if(k==="n")decide("no");else if(k==="t")decide("maybe");else if(k==="z")doUndo();
-    else if(/^[1-9]$/.test(k)&&r){var ks=profKeys();if(ks[+k-1])setProfile(r,ks[+k-1])}
     else hit=false;}
   else if(view==="send"){var sl=sendList();
     if(k==="c"){var b=$("btn-copy");if(b)b.click()}else if(k==="e"){var s=$("btn-sent");if(s)s.click()}else if(k==="s"){var sk=$("btn-skip");if(sk&&!sk.disabled)sk.click()}
