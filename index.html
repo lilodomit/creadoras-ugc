@@ -339,7 +339,15 @@ function askNo(r,cb){noCb=cb;noSel="";$("no-title").textContent="¿Por qué no "
   var box=$("no-motivos");box.textContent="";MOTIVOS.forEach(function(m,i){box.appendChild(h("button",{type:"button","aria-pressed":"false",onclick:function(){noSel=m;Array.prototype.forEach.call(box.children,function(b){b.setAttribute("aria-pressed",String(b.textContent.slice(-m.length)===m&&b.dataset.m===m))});$("no-ok").disabled=false},"data-m":m},[h("span",{class:"kbd",text:String(i+1)}),m]))});
   $("no-ok").disabled=true;$("nodlg").showModal()}
 function rejectRow(r){askNo(r,function(m,note){patch(r,noProps(r,{m:m,note:note}),{stage:"Descartada",motive:m,notes:joinNote(r,note)},"Descartada: "+m)})}
-function markSent(r){patch(r,{"Etapa":"Aprobada (DM enviado)","Revisión":"","date:Fecha DM:start":today(),"Seguimientos":0},{stage:"Aprobada (DM enviado)",review:"",dm:today(),follows:0},"Listo: se guardó la fecha del mensaje")}
+function markSent(r){
+  function go(){patch(r,{"Etapa":"Aprobada (DM enviado)","Revisión":"","date:Fecha DM:start":today(),"Seguimientos":0},{stage:"Aprobada (DM enviado)",review:"",dm:today(),follows:0},"Listo: se guardó la fecha del mensaje")}
+  if(!live){go();return}
+  /* releer antes de guardar: si ya llenó el formulario (u otra etapa), no la regresamos a DM enviado */
+  api("GET","/pages/"+r.id).then(function(pg){var cur=norm(pg);
+    if(cur.stage&&cur.stage!=="Encontrada"){Object.assign(r,cur);
+      if(!cur.dm)api("PATCH","/pages/"+r.id,{properties:toRest({"date:Fecha DM:start":today()})}).catch(function(){});
+      render();toast(cur.stage==="Aplicó"?"Ya llenó el formulario: está en Aplicaron":"No cambié su etapa: ya está en "+cur.stage);return}
+    go()},go)}
 
 /* ---------- piezas compartidas ---------- */
 function tkId(u){var m=String(u||"").match(/tiktok\.com\/.*\/video\/(\d+)/);return m?m[1]:""}
