@@ -189,7 +189,7 @@ var DEMO=false; // true solo en la vista previa: entra directo a datos de ejempl
 
 var token="",live=false,ready=false,rows=[],profiles={};
 var MOTIVOS=["No es de México","Edad fuera de rango","No convence a cámara","Marca o agencia","Vende cursos","Cuenta privada","Otro"];
-var view="decide",sub="new",idx=0,sendIdx=0,oneIdx=0,undo=[],tally={yes:0,maybe:0,no:0},noteOpen=false,banner=null;
+var view="decide",sub="new",returnSub=null,idx=0,sendIdx=0,oneIdx=0,undo=[],tally={yes:0,maybe:0,no:0},noteOpen=false,banner=null;
 var mq=window.matchMedia("(min-width: 900px)");
 function D(){return mq.matches}
 
@@ -281,8 +281,8 @@ function load(){
 
 /* ---------- listas ---------- */
 function found(k){return rows.filter(function(r){if(r.stage!=="Encontrada")return false;var v=r.review||"";return k==="maybe"?v==="Tal vez":k==="liked"?v==="Aprobada":k==="send"?v==="Por mandar":!v})}
-function decideList(){return found(sub)}
-function sendList(){return found("send")}
+function decideList(){return sub==="send"?[]:found(sub)}
+function sendList(){return found("send").concat(found("liked"))}
 function waitList(){return found("liked")}
 function appliedList(){return rows.filter(function(r){return r.stage==="Aplicó"}).sort(function(a,b){return (b.review==="Aprobada")-(a.review==="Aprobada")})}
 function rejectedList(){return rows.filter(function(r){return r.stage==="Descartada"}).sort(function(a,b){return String(b.edited||"").localeCompare(String(a.edited||""))})}
@@ -322,12 +322,13 @@ function decide(kind){
   if(kind==="no"&&!arguments[1]){askNo(r,function(m,note){decide("no",{m:m,note:note})});return}
   var why=arguments[1]||{};
   var before={stage:r.stage,review:r.review||"",motive:r.motive||"",notes:r.notes||""};
-  var p=kind==="yes"?[{"Revisión":"Aprobada"},{review:"Aprobada"}]:kind==="maybe"?[{"Revisión":"Tal vez"},{review:"Tal vez"}]:[noProps(r,why),{stage:"Descartada",motive:why.m,notes:joinNote(r,why.note)}];
+  var p=kind==="yes"?[{"Revisión":"Por mandar"},{review:"Por mandar"}]:kind==="maybe"?[{"Revisión":"Tal vez"},{review:"Tal vez"}]:[noProps(r,why),{stage:"Descartada",motive:why.m,notes:joinNote(r,why.note)}];
   undo.push({r:r,before:before,kind:kind});tally[kind]++;
-  var label=kind==="yes"?"Aprobada, queda en Aprobadas":kind==="maybe"?"Guardada en Tal vez":"Descartada: "+why.m;
+  var label=kind==="yes"?"Aprobada: mándale el mensaje":kind==="maybe"?"Guardada en Tal vez":"Descartada: "+why.m;
+  if(kind==="yes"){if(sub!=="send")returnSub=sub;sub="send";var si=sendList().indexOf(r);sendIdx=si<0?0:si}
   patch(r,p[0],p[1],false).then(function(ok){if(ok)toast(label,{label:"Deshacer",fn:doUndo})});
 }
-function doUndo(){var u=undo.pop();if(!u){toast("Nada que deshacer");return}tally[u.kind]--;
+function doUndo(){var u=undo.pop();if(!u){toast("Nada que deshacer");return}tally[u.kind]--;if(u.kind==="yes"&&sub==="send"){sub=returnSub||"new";returnSub=null}
   patch(u.r,{"Etapa":u.before.stage,"Revisión":u.before.review,"Motivo de rechazo":u.before.motive,"Comentarios":u.before.notes},{stage:u.before.stage,review:u.before.review,motive:u.before.motive,notes:u.before.notes},false).then(function(){var i=decideList().indexOf(u.r);if(i>=0)idx=i;view="decide";render();toast("Se deshizo")})}
 function setProfile(r,id){if(!id||id===r.profile)return;patch(r,{"Perfil":[id]},{profile:id},"Perfil guardado")}
 function saveNote(r,v){v=v.trim();if(v===(r.notes||""))return;patch(r,{"Comentarios":v},{notes:v},"Nota guardada")}
@@ -340,6 +341,7 @@ function askNo(r,cb){noCb=cb;noSel="";$("no-title").textContent="¿Por qué no "
   $("no-ok").disabled=true;$("nodlg").showModal()}
 function rejectRow(r){askNo(r,function(m,note){patch(r,noProps(r,{m:m,note:note}),{stage:"Descartada",motive:m,notes:joinNote(r,note)},"Descartada: "+m)})}
 function markSent(r){
+  if(returnSub){sub=returnSub;returnSub=null}
   function go(){patch(r,{"Etapa":"Aprobada (DM enviado)","Revisión":"","date:Fecha DM:start":today(),"Seguimientos":0},{stage:"Aprobada (DM enviado)",review:"",dm:today(),follows:0},"Listo: se guardó la fecha del mensaje")}
   if(!live){go();return}
   /* releer antes de guardar: si ya llenó el formulario (u otra etapa), no la regresamos a DM enviado */
@@ -381,7 +383,7 @@ function noteBox(r){var ta=h("textarea",{id:"nota",placeholder:"Por ejemplo: bue
 function bannerEl(){return banner?h("div",{class:"banner"+(banner.err?" err":""),text:banner.t}):null}
 function copyOpenBtn(r,text,cls,kbd){var a=h("a",{class:"btn "+(cls||"go"),href:chatUrl(r,text),target:"_blank",rel:"noopener"},[kbd?h("span",{class:"kbd",text:kbd}):svg(IC.copy,{w:20}),(!r.ig&&r.tk)?"Copiar y abrir su TikTok":"Copiar y abrir su chat"]);
   a.id="btn-copy";a.addEventListener("click",function(){copy(text).then(function(ok){toast(ok?"Mensaje copiado. Pégalo en el chat.":"No se pudo copiar: cópialo a mano")})});return a}
-function counts(){return {decide:found("new").length,maybe:found("maybe").length,wait:waitList().length,send:sendList().length,applied:appliedList().length,follow:followList().length,rejected:rejectedList().length,closed:closedList().length}}
+function counts(){return {decide:found("new").length,maybe:found("maybe").length,wait:0,send:sendList().length,applied:appliedList().length,follow:followList().length,rejected:rejectedList().length,closed:closedList().length}}
 
 /* ---------- aprobadas en espera, conteo por segmento y rechazadas ---------- */
 function segKeys(){var ks=profKeys().slice();if(rows.some(function(r){return !profiles[r.profile]}))ks.push("");return ks}
@@ -460,8 +462,8 @@ function render(){
 /* celular */
 function mob(){
   var c=counts(),w=h("div",{class:"mwrap"});var b=bannerEl();if(b)w.appendChild(b);
-  if(view==="decide")mDecide(w,c);else if(view==="send")mSend(w);else if(view==="wait")waitView(w);else if(view==="rejected")rejView(w);else if(view==="closed")closedView(w);else if(view==="more")moreView(w,c);else oneView(w,view);
-  var tabs=h("nav",{class:"tabs","aria-label":"Secciones"},[["decide","Revisar",IC.rev,c.decide+c.maybe],["wait","Aprobadas",IC.ok,c.wait],["send","Mandar",IC.send,c.send],["applied","Aplicaron",IC.form,c.applied],["more","Más",IC.clock,c.follow]].map(function(t){
+  if(view==="decide"&&sub==="send")mSend(w);else if(view==="decide")mDecide(w,c);else if(view==="send")mSend(w);else if(view==="wait")waitView(w);else if(view==="rejected")rejView(w);else if(view==="closed")closedView(w);else if(view==="more")moreView(w,c);else oneView(w,view);
+  var tabs=h("nav",{class:"tabs","aria-label":"Secciones"},[["decide","Revisar",IC.rev,c.decide+c.maybe+c.send],["applied","Aplicaron",IC.form,c.applied],["more","Más",IC.clock,c.follow]].map(function(t){
     var sel=view===t[0]||(t[0]==="more"&&(view==="follow"||view==="rejected"||view==="closed"));
     return h("button",{type:"button","aria-selected":String(sel),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;noteOpen=false;render();window.scrollTo(0,0)}},[svg(t[2],{w:24,sw:2}),t[1]+(t[3]?" · "+t[3]:"")])}));
   var dock=h("div",{class:"mdock"});
@@ -474,7 +476,7 @@ function mob(){
   dock.appendChild(tabs);
   var frag=document.createDocumentFragment();frag.appendChild(w);frag.appendChild(dock);return frag;
 }
-function subToggle(c){return h("div",{class:"seg"},[["new","Nuevas",c.decide],["maybe","Tal vez",c.maybe]].map(function(s){return h("button",{type:"button","aria-selected":String(sub===s[0]),onclick:function(){sub=s[0];idx=0;render()}},[s[1]+" "+s[2]])}))}
+function subToggle(c){return h("div",{class:"seg"},[["new","Nuevas",c.decide],["maybe","Tal vez",c.maybe],["send","Por mandar",c.send]].map(function(s){return h("button",{type:"button","aria-selected":String(sub===s[0]),onclick:function(){sub=s[0];returnSub=null;idx=sendIdx=0;render()}},[s[1]+" "+s[2]])}))}
 function mDecide(w,c){
   var list=decideList();if(idx>=list.length)idx=Math.max(0,list.length-1);
   var done=tally.yes+tally.maybe+tally.no,total=done+list.length;
@@ -482,7 +484,7 @@ function mDecide(w,c){
   w.appendChild(h("div",{class:"mtop"},[h("div",{class:"t"},[h("span",{class:"small muted",text:sub==="new"?"Por revisar":"En Tal vez"}),h("b",{text:list.length?(Math.min(done+1,total))+" de "+total:"Todo revisado"})]),
     h("div",{style:"display:flex;gap:8px"},[h("button",{type:"button",class:"iconbtn","aria-label":"Deshacer",onclick:doUndo,disabled:!undo.length},[svg(IC.undo,{w:20})]),h("button",{type:"button",class:"iconbtn","aria-label":"Agregar candidata",onclick:openAdd},[svg(IC.plus,{w:20})])])]));
   w.appendChild(bar);w.appendChild(subToggle(c));
-  if(!list.length){w.appendChild(h("div",{class:"empty",text:sub==="new"?(c.maybe?"No hay nuevas. Tienes "+c.maybe+" en Tal vez (botón de arriba)"+(c.wait?" y "+c.wait+" en Aprobadas.":"."):c.wait?"No hay más por revisar. Tienes "+c.wait+" en Aprobadas.":"No hay candidatas por revisar."):"No hay ninguna en Tal vez."}));return}
+  if(!list.length){w.appendChild(h("div",{class:"empty",text:sub==="new"?(c.maybe?"No hay nuevas. Tienes "+c.maybe+" en Tal vez (botón de arriba)"+(c.send?" y "+c.send+" por mandar.":"."):c.send?"No hay más por revisar. Tienes "+c.send+" por mandar.":"No hay candidatas por revisar."):"No hay ninguna en Tal vez."}));return}
   var r=list[idx],card=h("div",{class:"mcard",id:"card"});
   card.appendChild(h("div",{class:"info",style:"padding-bottom:12px"},[
     h("div",null,[h("div",{class:"name",text:r.name||handle(r)}),handle(r)?h("div",{class:"small muted",text:handle(r)+(city(r)?" · "+city(r):"")}):null]),
@@ -495,7 +497,8 @@ function mDecide(w,c){
 function mSend(w){
   var list=sendList();if(sendIdx>=list.length)sendIdx=0;
   w.appendChild(h("div",{class:"mtop"},[h("div",{class:"t"},[h("span",{class:"small muted",text:"Mandar mensaje de Instagram"}),h("b",{text:list.length?(sendIdx+1)+" de "+list.length:"Nada por mandar"})])]));
-  if(!list.length){w.appendChild(h("div",{class:"empty",text:c_wait()?"Nada por mandar. Pasa algunas desde Aprobadas ("+c_wait()+" en espera).":"Cuando pases candidatas desde Aprobadas aparecen aquí, con su mensaje listo."}));return}
+  w.appendChild(subToggle(counts()));
+  if(!list.length){w.appendChild(h("div",{class:"empty",text:"Nada por mandar. Cuando apruebes a alguien, su mensaje aparece aquí."}));return}
   var r=list[sendIdx],p=prof(r),text=dmText(r);
   w.appendChild(h("div",{class:"dots"},list.map(function(x,i){return h("i",{style:i===sendIdx?"background:var(--ink)":""})})));
   w.appendChild(sendBody(r,p,text,false));
@@ -513,7 +516,7 @@ function sendBody(r,p,text,keys){
   box.appendChild(h("div",{class:"row2",style:"grid-template-columns:1fr 2fr"},[
     h("button",{type:"button",id:"btn-skip",disabled:list.length<2,onclick:function(){sendIdx=(sendIdx+1)%list.length;render()}},[keys?h("span",{class:"kbd",text:"S"}):null,"Saltar"]),
     h("button",{type:"button",class:"solid",id:"btn-sent",onclick:function(){markSent(r)}},[keys?h("span",{class:"kbd",text:"E"}):null,"Ya lo mandé"])]));
-  box.appendChild(h("button",{type:"button",class:"ghost",onclick:function(){patch(r,{"Revisión":"Aprobada"},{review:"Aprobada"},"Regresó a Aprobadas")},text:"Regresar a Aprobadas (no mandar todavía)"}));
+  box.appendChild(h("button",{type:"button",class:"ghost",onclick:function(){if(returnSub){sub=returnSub;returnSub=null;render();toast("Queda en Por mandar")}else{patch(r,{"Revisión":"Tal vez"},{review:"Tal vez"},"Regresó a Tal vez")}},text:returnSub?"Mandar después (queda en Por mandar)":"Regresar a Tal vez (no mandar)"}));
   box.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Al marcarlo se guarda la fecha en Notion y empieza el conteo de seguimientos."}));
   return box;
 }
@@ -529,7 +532,7 @@ function oneView(w,kind){
   card.appendChild(chipsFor(r,true));
   if(kind==="applied"&&r.review==="Aprobada")card.appendChild(h("div",{class:"banner",text:"Ya está aprobada. Pica Mandar WhatsApp cuando quieras que el asistente le escriba."}));
   if(kind==="applied"){
-    var dl=h("dl");[["Género",r.gender],["Edad",r.age],["Ciudad y zona",r.city],["NSE (estimado)",r.nse],["Pareja",r.partner?"Sí":"No"],["Hijos",r.kids?"Sí":"No"],["Pauta en colaboración",r.colab],["Emite factura",r.invoice],["Marcas previas",r.brands]].forEach(function(p){if(p[1]==null||p[1]==="")return;dl.appendChild(h("dt",{text:p[0]}));dl.appendChild(h("dd",{text:String(p[1])}))});
+    var dl=h("dl");[["Género",r.gender],["Edad",r.age],["Ciudad y zona",r.city],["NSE (estimado)",r.nse],["Hijos",r.kids?"Sí":"No"],["Pauta en colaboración",r.colab],["Emite factura",r.invoice],["Marcas previas",r.brands]].forEach(function(p){if(p[1]==null||p[1]==="")return;dl.appendChild(h("dt",{text:p[0]}));dl.appendChild(h("dd",{text:String(p[1])}))});
     card.appendChild(dl);card.appendChild(linksFor(r));
     card.appendChild(h("button",{type:"button",class:"go",disabled:!r.wa,onclick:function(){patch(r,{"Etapa":"Aprobada con formulario","Revisión":""},{stage:"Aprobada con formulario",review:""},"Listo. El asistente le escribe por WhatsApp en los próximos 5 minutos (de 9 a 21 h).")},text:r.wa?"Mandar WhatsApp":"Sin WhatsApp en su ficha"}));
     card.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Llenar el formulario ya no dispara el WhatsApp. Sale solo cuando picas Mandar WhatsApp."}));
@@ -549,12 +552,12 @@ function oneView(w,kind){
 /* computadora */
 function desk(){
   var c=counts(),w=h("div",{class:"dwrap"});
-  var legend={decide:[["← → ↑ ↓","moverte"],["A","aprobar"],["T","tal vez"],["N","no"],["Z","deshacer"]],send:[["C","copiar y abrir"],["E","ya lo mandé"],["S","saltar"],["↑ ↓","moverte"]]}[view]||[];
+  var legend={decide:[["← → ↑ ↓","moverte"],["A","aprobar"],["T","tal vez"],["N","no"],["Z","deshacer"]],send:[["C","copiar y abrir"],["E","ya lo mandé"],["S","saltar"],["↑ ↓","moverte"]]}[view==="decide"&&sub==="send"?"send":view]||[];
   w.appendChild(h("header",{class:"dhead"},[h("div",{class:"brand"},[h("span",{class:"logo",text:"T&I"}),"Creadoras"]),
-    h("nav",{class:"seg","aria-label":"Secciones"},[["decide","Decidir",c.decide+c.maybe],["wait","Aprobadas",c.wait],["send","Mandar",c.send],["applied","Aplicaron",c.applied],["follow","Seguimiento",c.follow],["rejected","Rechazadas",c.rejected],["closed","Trato cerrado",c.closed]].map(function(t){return h("button",{type:"button","aria-selected":String(view===t[0]),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;render()}},[t[1]+" · "+t[2]])})),
+    h("nav",{class:"seg","aria-label":"Secciones"},[["decide","Decidir",c.decide+c.maybe+c.send],["applied","Aplicaron",c.applied],["follow","Seguimiento",c.follow],["rejected","Rechazadas",c.rejected],["closed","Trato cerrado",c.closed]].map(function(t){return h("button",{type:"button","aria-selected":String(view===t[0]),onclick:function(){view=t[0];idx=sendIdx=oneIdx=0;render()}},[t[1]+" · "+t[2]])})),
     h("div",{class:"legend"},legend.map(function(l){return h("span",null,[h("span",{class:"kbd",text:l[0]})," "+l[1]])}).concat([h("button",{type:"button",class:"ghost",onclick:openAdd,text:"+ Candidata"}),h("button",{type:"button",class:"ghost",onclick:load,text:"Actualizar"}),h("button",{type:"button",class:"ghost",onclick:logout,text:"Salir"})]))]));
   var b=bannerEl();if(b)w.appendChild(h("div",{style:"padding:12px 24px 0"},[b]));
-  if(view==="decide")w.appendChild(dDecide(c));else if(view==="send")w.appendChild(dSend());else if(view==="wait"||view==="rejected"||view==="closed"){var s2=h("div",{class:"single"}),col2=h("div",{class:"col",style:"max-width:980px"});(view==="wait"?waitView:view==="closed"?closedView:rejView)(col2);s2.appendChild(col2);w.appendChild(s2)}else{var s=h("div",{class:"single"}),col=h("div",{class:"col"});oneView(col,view);s.appendChild(col);w.appendChild(s)}
+  if(view==="decide"&&sub==="send")w.appendChild(dSend());else if(view==="decide")w.appendChild(dDecide(c));else if(view==="send")w.appendChild(dSend());else if(view==="wait"||view==="rejected"||view==="closed"){var s2=h("div",{class:"single"}),col2=h("div",{class:"col",style:"max-width:980px"});(view==="wait"?waitView:view==="closed"?closedView:rejView)(col2);s2.appendChild(col2);w.appendChild(s2)}else{var s=h("div",{class:"single"}),col=h("div",{class:"col"});oneView(col,view);s.appendChild(col);w.appendChild(s)}
   return w;
 }
 function dDecide(c){
@@ -562,7 +565,7 @@ function dDecide(c){
   var main=h("div",{class:"dmain"}),left=h("div",{style:"flex:1;display:flex;flex-direction:column"});
   left.appendChild(h("div",{style:"padding:16px 24px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},[subToggle(c),h("span",{class:"small muted",text:list.length+" en esta lista"})]));
   var grid=h("div",{class:"grid",id:"grid"});
-  if(!list.length)grid.appendChild(h("div",{class:"empty",style:"grid-column:1/-1",text:sub==="new"?(c.maybe?"No hay nuevas. Tienes "+c.maybe+" en Tal vez (botón de arriba)"+(c.wait?" y "+c.wait+" en Aprobadas.":"."):c.wait?"No hay más por revisar. Tienes "+c.wait+" en Aprobadas.":"No hay candidatas por revisar. Agrega una con + Candidata."):"No hay ninguna en Tal vez."}));
+  if(!list.length)grid.appendChild(h("div",{class:"empty",style:"grid-column:1/-1",text:sub==="new"?(c.maybe?"No hay nuevas. Tienes "+c.maybe+" en Tal vez (botón de arriba)"+(c.send?" y "+c.send+" por mandar.":"."):c.send?"No hay más por revisar. Tienes "+c.send+" por mandar.":"No hay candidatas por revisar. Agrega una con + Candidata."):"No hay ninguna en Tal vez."}));
   list.forEach(function(r,i){var p=prof(r);grid.appendChild(h("button",{type:"button",class:"gc","aria-current":String(i===idx),onclick:function(){idx=i;render()}},[
     h("div",{style:"display:flex;justify-content:space-between;gap:8px"},[h("b",{text:r.name||handle(r)}),r.reel?h("span",{class:"chip",text:tkId(r.reel)?"TikTok":"Reel"}):null]),
     h("span",{class:"small muted",text:handle(r)+(r.followers?" · "+fmtK(r.followers):"")}),
@@ -581,7 +584,7 @@ function dDecide(c){
   return main;
 }
 function tallyEl(c){var d=tally.yes+tally.maybe+tally.no;return h("div",{class:"tally"},[h("span",null,[h("b",{text:"Esta sesión: "}),d+" decididas · "+tally.yes+" sí · "+tally.maybe+" tal vez · "+tally.no+" no"]),
-  c.wait?h("button",{type:"button",class:"solid",style:"min-height:36px;font-size:13px",onclick:function(){view="wait";render()},text:"Aprobadas "+c.wait+" →"}):null])}
+  c.send?h("button",{type:"button",class:"solid",style:"min-height:36px;font-size:13px",onclick:function(){sub="send";returnSub=null;sendIdx=0;render()},text:"Por mandar "+c.send+" →"}):null])}
 function dSend(){
   var list=sendList();if(sendIdx>=list.length)sendIdx=0;
   var wrap=h("div",{class:"dsend"}),q=h("nav",{class:"qlist","aria-label":"Por mandar"});
@@ -589,7 +592,8 @@ function dSend(){
   list.forEach(function(r,i){var p=prof(r);q.appendChild(h("button",{type:"button",class:"qi","aria-current":String(i===sendIdx),onclick:function(){sendIdx=i;render()}},[h("b",{style:"font-size:14px",text:r.name||handle(r)}),h("span",{class:"small muted",text:p?p.name:"Sin perfil"})]))});
   wrap.appendChild(q);
   var pane=h("div",{class:"sendpane"}),col=h("div",{class:"sendcol"});
-  if(!list.length)col.appendChild(h("div",{class:"empty",text:c_wait()?"Nada por mandar. Pasa algunas desde Aprobadas ("+c_wait()+" en espera).":"Cuando pases candidatas desde Aprobadas aparecen aquí con su mensaje listo."}));
+  col.appendChild(subToggle(counts()));
+  if(!list.length)col.appendChild(h("div",{class:"empty",text:"Nada por mandar. Cuando apruebes a alguien, su mensaje aparece aquí."}));
   else{var r=list[sendIdx];col.appendChild(sendBody(r,prof(r),dmText(r),true))}
   pane.appendChild(col);wrap.appendChild(pane);return wrap;
 }
@@ -609,12 +613,13 @@ document.addEventListener("keydown",function(e){
   if($("dlg").open)return;
   if($("nodlg").open){if(/^[1-9]$/.test(e.key)){var b=$("no-motivos").children[+e.key-1];if(b){b.click();e.preventDefault()}}return}
   var k=e.key.toLowerCase(),hit=true;
-  if(view==="decide"){var list=decideList(),r=list[idx];
+  var kv=view==="decide"&&sub==="send"?"send":view;
+  if(kv==="decide"){var list=decideList(),r=list[idx];
     if(D()&&(k==="arrowright"||k==="arrowleft"||k==="arrowdown"||k==="arrowup")){var cols=gridCols(),d=k==="arrowright"?1:k==="arrowleft"?-1:k==="arrowdown"?cols:-cols;idx=Math.max(0,Math.min(list.length-1,idx+d));render();var cur=document.querySelector('.gc[aria-current="true"]');if(cur)cur.scrollIntoView({block:"nearest"})}
     else if(!D()&&k==="arrowright")decide("yes");else if(!D()&&k==="arrowleft")decide("no");else if(!D()&&k==="arrowup")decide("maybe");
     else if(k==="a")decide("yes");else if(k==="n")decide("no");else if(k==="t")decide("maybe");else if(k==="z")doUndo();
     else hit=false;}
-  else if(view==="send"){var sl=sendList();
+  else if(kv==="send"){var sl=sendList();
     if(k==="c"){var b=$("btn-copy");if(b)b.click()}else if(k==="e"){var s=$("btn-sent");if(s)s.click()}else if(k==="s"){var sk=$("btn-skip");if(sk&&!sk.disabled)sk.click()}
     else if(k==="arrowdown"&&sl.length){sendIdx=Math.min(sl.length-1,sendIdx+1);render()}else if(k==="arrowup"){sendIdx=Math.max(0,sendIdx-1);render()}else if(k==="z")doUndo();else hit=false;}
   else hit=false;
