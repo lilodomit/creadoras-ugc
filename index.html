@@ -531,12 +531,11 @@ function oneView(w,kind){
   if(kind==="applied"){
     var dl=h("dl");[["Género",r.gender],["Edad",r.age],["Ciudad y zona",r.city],["NSE (estimado)",r.nse],["Pareja",r.partner?"Sí":"No"],["Hijos",r.kids?"Sí":"No"],["Pauta en colaboración",r.colab],["Emite factura",r.invoice],["Marcas previas",r.brands]].forEach(function(p){if(p[1]==null||p[1]==="")return;dl.appendChild(h("dt",{text:p[0]}));dl.appendChild(h("dd",{text:String(p[1])}))});
     card.appendChild(dl);card.appendChild(linksFor(r));
-    if(r.wa)card.appendChild(h("a",{class:"btn",href:"https://wa.me/"+r.wa,target:"_blank",rel:"noopener",text:"Abrir su WhatsApp ↗"}));
+    card.appendChild(h("button",{type:"button",class:"go",disabled:!r.wa,onclick:function(){patch(r,{"Etapa":"Aprobada con formulario","Revisión":""},{stage:"Aprobada con formulario",review:""},"Listo. El asistente le escribe por WhatsApp en los próximos 5 minutos (de 9 a 21 h).")},text:r.wa?"Mandar WhatsApp":"Sin WhatsApp en su ficha"}));
+    card.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Llenar el formulario ya no dispara el WhatsApp. Sale solo cuando picas Mandar WhatsApp."}));
     card.appendChild(profilePicker(r,false));
     card.appendChild(h("div",{class:"row2"},[h("button",{type:"button",class:"bno",onclick:function(){rejectRow(r)},text:"No"}),
       r.review==="Aprobada"?h("button",{type:"button",onclick:function(){patch(r,{"Revisión":""},{review:""},"Quitada de aprobadas")},text:"Quitar aprobación"}):h("button",{type:"button",onclick:function(){patch(r,{"Revisión":"Aprobada"},{review:"Aprobada"},"Aprobada. Queda aquí hasta que mandes el WhatsApp.")},text:"Aprobar (en espera)"})]));
-    card.appendChild(h("button",{type:"button",class:"go",disabled:!r.wa,onclick:function(){patch(r,{"Etapa":"Aprobada con formulario","Revisión":""},{stage:"Aprobada con formulario",review:""},"Listo. El asistente le escribe por WhatsApp en los próximos 5 minutos (de 9 a 21 h).")},text:r.wa?"Mandar WhatsApp":"Sin WhatsApp en su ficha"}));
-    card.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Llenar el formulario ya no dispara el WhatsApp. Sale solo cuando picas Mandar WhatsApp."}));
   }else{
     var t=fuText(r);card.appendChild(h("p",{class:"small muted",style:"margin:0",text:"Primer mensaje hace "+daysSince(r.dm)+" días · "+r.follows+" de 2 seguimientos enviados"}));
     if(t){card.appendChild(h("div",{class:"bubble",text:t}));card.appendChild(copyOpenBtn(r,t,"go"));
